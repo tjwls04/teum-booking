@@ -262,3 +262,50 @@
 
 - README와 PROJECT_CONTEXT의 도구 분담 서술은 새 지침과 표현이 다르다. 허용 범위 밖이라 그대로 뒀다.
 - 이번 변경은 commit하지 않았다. 사용자 승인 후 작업 단위로 commit한다.
+
+## 2026-12-11 · S3-2 외부 AI 스킬 검토 및 설치
+
+목적: 요구사항 정의와 설계 검토 품질을 높이기 위해 `interview-me`, `grill-me`를 프로젝트에 도입했다.
+
+### 출처와 검토
+
+- `interview-me`: https://github.com/addyosmani/agent-skills, 커밋 `57d90c8b288b6d87787e6451f24af6e095ef4488`(2026-12-11 기준 main), MIT. `skills/interview-me/SKILL.md` 한 파일.
+- `grill-me`, `grilling`: https://github.com/mattpocock/skills, 커밋 `de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e`(main), MIT. `skills/productivity/` 아래 SKILL.md와 `agents/openai.yaml`.
+- `grill-me`는 본문이 "Call the Skill tool with grilling" 한 줄이라 `grilling`에 의존함을 확인했다. 그래서 `grilling`도 설치했다.
+- 세 SKILL.md 전문을 읽었다. 셸 명령, 스크립트, 네트워크 요청, 파일 쓰기, 추가 설치 지시가 없다. 실행 파일도 없다. `grilling`이 사실 조회를 위해 하위 에이전트를 띄우라고 하는 것과, `interview-me`가 사용자가 확인할 때만 `docs/intent/`에 저장을 제안하는 것이 유일한 동작 지시다. `interview-me`는 이 저장소에 없는 다른 스킬(idea-refine 등)을 언급하지만 참조일 뿐 필수 의존이 아니다. 설치 프로그램은 실행하지 않았고 raw 파일을 해당 커밋에서 내려받아 그대로 복사했다.
+- 기존 전역(`~/.agents/skills`, `~/.claude/skills`)에 같은 이름이나 유사 기능의 스킬은 없었다.
+
+### 설치
+
+- 원본: `.agents/skills/{interview-me,grill-me,grilling}/`. 원문 파일과 각 저장소의 MIT LICENSE 사본을 함께 두었다. 원문 수정 없음(`interview-me`는 `cmp`로 일치 확인).
+- Claude Code용: `.claude/skills/<이름>` 심볼릭 링크(`../../.agents/skills/<이름>`). 원본 한 곳만 관리한다.
+- 공식 문서 기준 확인: Codex는 저장소 루트의 `.agents/skills`를 읽고 심볼릭 링크를 따라간다. Claude Code의 프로젝트 스킬 경로는 `.claude/skills/<이름>/SKILL.md`다.
+- 전역 설정, 전역 스킬, 소스코드, SQL, 패키지, MCP, 훅은 바꾸지 않았다.
+
+### 사용 규칙
+
+AGENTS.md에 스킬 사용 시점과 우선순위를 두 줄로 추가했고, AI_WORKFLOW.md에 설치 현황과 상세 규칙을 추가했다. 두 스킬의 질문 방식이 다르다(`interview-me`는 한 번에 하나, `grilling`은 독립 질문을 라운드로 묶음). 의존 질문은 순서대로, 독립 질문은 묶는다는 프로젝트 규칙으로 맞췄다.
+
+### 검증
+
+- 확인함: 설치 경로와 파일 구조, 스킬 이름, `grill-me`→`grilling` 의존, 심볼릭 링크 해석, 원문 일치.
+- 미검증: Claude Code와 Codex에서 실제로 스킬이 목록에 나타나고 호출되는지는 실행해 보지 않았다. Claude Code가 심볼릭 링크로 연결한 프로젝트 스킬을 읽는지, Codex에서 `grill-me`의 "Skill tool 호출" 문구가 `grilling`으로 이어지는지도 미확인이다. 새 세션에서 `/grill-me`, `$grill-me`로 확인해야 하며, 링크가 인식되지 않으면 링크를 복사본으로 바꿔야 한다.
+- `grill-me`는 자동 호출이 꺼져 있다(`disable-model-invocation: true`, `allow_implicit_invocation: false`). 직접 호출해야 한다.
+
+## 2026-12-11 · S3-3 외부 AI 스킬 작동 검증
+
+- Claude Code(사용자 확인): `/interview-me`는 정상 작동했다. `grill-me`는 인식됐고, `grilling` 간접 호출은 미검증이다. `/grilling` 직접 호출은 정상 작동했다.
+- Codex(세션 확인): `$interview-me`는 정상 작동했다. `$grill-me`는 이 세션에 `Skill` 도구가 없어 `grilling` 간접 호출에 실패했다. `$grilling` 직접 호출은 정상 작동했다.
+- 양쪽에서 작동을 확인한 직접 호출을 표준으로 정했다. Claude Code는 `/interview-me`와 `/grilling`, Codex는 `$interview-me`와 `$grilling`을 사용한다. `grill-me`를 포함한 스킬 원본과 Claude Code용 심볼릭 링크는 그대로 보존했다.
+
+### 향후 테스트 개선 후보
+
+중복 예약 방지 설계 검토에서 나온 미채택 아이디어다. 버그 확인이나 요구사항 확정으로 이어지지 않았으며, 이번 작업에서 아래 테스트를 구현하거나 실행하지 않았다.
+
+- 활성 예약과 점유 슬롯 간 정합성 검사
+- 준비시간 구간에서 충돌하는 동시 요청 검증
+- 실패한 요청의 예약·점유·이벤트 롤백 검증
+
+### 커밋 전 검토
+
+- 신규 파일을 포함한 Git 변경 범위, MIT 라이선스와 저작권 고지, 비밀정보 포함 여부를 확인했다. 기존 스킬 호출 검증 결과를 기록했으며 재실행은 생략했다.
