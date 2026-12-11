@@ -34,8 +34,8 @@
 ## 개발 방식
 
 - 사용자는 로컬 코드, 개인 GitHub 저장소, 개인 Supabase 프로젝트, 개인 Render 서비스를 소유한다.
-- ChatGPT는 기획·설계·개발 요청문·완료 판정 기준을 제공한다.
-- Cursor의 Codex를 기본 구현 도구로 쓴다. Claude Code로 바꿀 때도 같은 문서와 현재 Git 상태를 전달한다.
+- ChatGPT는 프로젝트 총괄·기획을 맡고, 사용자가 최종 결정한다.
+- Codex와 Claude Code는 작업에 따라 구현·검증 또는 독립 검토를 맡는다. 다른 도구로 넘길 때는 공통 지침, 관련 문서, 현재 Git 상태를 전달한다. [AI 협업 절차](AI_WORKFLOW.md)
 - 이번 제품 자체에 AI 모델을 넣을 필요는 없다. 로컬 LLM이나 상용 LLM API 키는 준비물이 아니다.
 - 기존 Sites 프로토타입은 UI·규칙·테스트 시나리오의 참고 자료다. 새 프로젝트는 native Next.js/Supabase 환경에서 다시 검증한다.
 

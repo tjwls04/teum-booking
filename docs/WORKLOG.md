@@ -309,3 +309,10 @@ AGENTS.md에 스킬 사용 시점과 우선순위를 두 줄로 추가했고, AI
 ### 커밋 전 검토
 
 - 신규 파일을 포함한 Git 변경 범위, MIT 라이선스와 저작권 고지, 비밀정보 포함 여부를 확인했다. 기존 스킬 호출 검증 결과를 기록했으며 재실행은 생략했다.
+
+## 2026-12-11 · S4-3B 개발 프로젝트와 Knowledge Base 연계
+
+- `../teum-knowledge`의 `AGENTS.md`, `MEMORY.md`, `notes/INDEX.md`를 추가 권한 없이 읽을 수 있음을 확인했다. 비공개 노트 본문은 복사하지 않았다.
+- `AGENTS.md`와 `docs/AI_WORKFLOW.md`에 선택적 참조, 정보 충돌 보고, 지식 갱신 필요성 보고 절차를 추가했다. 서비스 요구사항은 개발 저장소의 최신 PRD와 실제 구현을 기준으로 확인한다.
+- `README.md`와 `docs/PROJECT_CONTEXT.md`의 작업 분담을 현재 협업 절차에 맞췄다. 기존 제품 기준과 예약·보안 지침, 과거 작업 기록을 원본과 대조했다.
+- Knowledge Base가 없는 임시 개발 복사본에서 `npm run typecheck`와 `npm run lint`가 통과했다. 서비스 코드와 실행 설정에서 Knowledge Base 의존 참조가 없음을 확인했다. DB 통합 테스트는 실행하지 않았다.

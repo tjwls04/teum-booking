@@ -55,6 +55,6 @@ npm start
 
 ## 작업 분담
 
-사용자는 코드·GitHub·Supabase·Render 계정을 소유하고 관리합니다. ChatGPT는 요구사항·설계·작업 분할·검토 기준을 맡고, Cursor 안의 Codex 또는 Claude Code가 로컬 파일을 수정하고 검증합니다.
+사용자는 최종 결정을 내리고 코드·GitHub·Supabase·Render 계정을 소유하고 관리합니다. ChatGPT는 프로젝트 총괄·기획을 맡고, Codex와 Claude Code는 작업에 따라 구현·검증 또는 독립 검토를 맡습니다. [AI 협업 절차](docs/AI_WORKFLOW.md)
 
 계약, 계정 연결, 실기기 확인처럼 사용자 환경이 필요한 단계는 구현과 구분하여 보고합니다. 미실행 검증을 통과로 표시하지 않습니다.
