@@ -26,6 +26,20 @@ npm start
 
 `npm start`는 빌드 후 프로덕션 서버를 시작합니다. 같은 포트를 쓰려면 개발 서버를 먼저 종료합니다.
 
+## 격리된 로컬 Supabase 테스트 DB
+
+Docker Desktop을 실행한 뒤 저장소 루트에서 실행합니다. `npm ci`는 잠금 파일에 고정된 Supabase CLI 3.6.0을 설치합니다. 첫 시작에는 Docker 이미지를 내려받습니다. 로컬 스택을 시작하기 전에 Docker Desktop의 **Settings → Resources → Network → Port binding behavior**를 **Localhost by default**로 설정합니다. Docker Desktop 4.102.0(Engine 29.10.1)에서 이 설정을 적용한 뒤 포트 `54321`~`54324`가 IPv4 `127.0.0.1`과 IPv6 `::1`에만 게시됨을 확인했습니다. 이 전역 설정은 같은 Docker Desktop에서 주소를 생략해 새로 게시하는 다른 컨테이너에도 적용됩니다. [설정 및 검증 기록](docs/WORKLOG.md#2026-12-11--s5-3b-로컬-supabase-포트-게시)
+
+```sh
+npm ci
+npm run db:start
+npm run db:stop
+```
+
+첫 시작에 [마이그레이션](supabase/migrations)이 적용됩니다. 로컬 스택의 PostgreSQL은 `127.0.0.1:54322`의 `postgres` DB이며, API는 `http://127.0.0.1:54321`, Studio는 `http://127.0.0.1:54323`, 테스트 메일함은 `http://127.0.0.1:54324`에서 엽니다. 포트를 다른 로컬 스택이 사용 중이면 해당 스택을 종료한 뒤 시작합니다.
+
+스택이 실행 중일 때 `npm run db:reset`을 실행하면 **로컬 테스트 DB의 데이터가 삭제**되고 저장소의 마이그레이션이 다시 적용됩니다. 초기화 명령은 로컬 대상을 지정하고 추가 인수를 거부합니다. 세 명령 모두 설정과 마이그레이션만 복사한 임시 작업 디렉터리에서 실행합니다. Next.js의 기존 환경 설정은 별개입니다. [로컬 검증 결과](docs/WORKLOG.md#2026-12-11--s5-3-격리된-supabase-로컬-테스트-환경)
+
 ## 이전 프로토타입을 이미 받았다면
 
 - 이전 소스 폴더는 별도로 보관합니다. 이 폴더 위에 통째로 덮어쓰지 않습니다.

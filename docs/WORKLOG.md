@@ -316,3 +316,33 @@ AGENTS.md에 스킬 사용 시점과 우선순위를 두 줄로 추가했고, AI
 - `AGENTS.md`와 `docs/AI_WORKFLOW.md`에 선택적 참조, 정보 충돌 보고, 지식 갱신 필요성 보고 절차를 추가했다. 서비스 요구사항은 개발 저장소의 최신 PRD와 실제 구현을 기준으로 확인한다.
 - `README.md`와 `docs/PROJECT_CONTEXT.md`의 작업 분담을 현재 협업 절차에 맞췄다. 기존 제품 기준과 예약·보안 지침, 과거 작업 기록을 원본과 대조했다.
 - Knowledge Base가 없는 임시 개발 복사본에서 `npm run typecheck`와 `npm run lint`가 통과했다. 서비스 코드와 실행 설정에서 Knowledge Base 의존 참조가 없음을 확인했다. DB 통합 테스트는 실행하지 않았다.
+
+## 2026-12-11 · S5-3 격리된 Supabase 로컬 테스트 환경
+
+- Node.js 24.22.3, npm 11.19.1, Docker Engine 29.10.1(`desktop-linux`)에서 확인했다. npm 안정 버전이자 공식 릴리스인 Supabase CLI 3.6.0을 개발 의존성으로 고정했다. 임시 폴더에서 `supabase init`을 실행하고 CLI가 생성한 JSONC를 TOML로 변환했다. [Supabase CLI 3.6.0](https://github.com/supabase/cli/releases/tag/v3.6.0)
+- 최초 시작한 PostgreSQL 17.12(`supabase/postgres:17.12.0.006`)에 기존 마이그레이션 7개가 모두 적용됐다. `npm run db:reset`의 대상은 `local stack (127.0.0.1:54322)`로 표시됐으며, 초기화 후 DB 이력의 버전 7개를 파일명과 대조했다. 다른 작업 경로와 스택을 가리키는 환경변수를 주입해도 로컬 테스트 DB가 선택됐고, `--remote` 추가 인수는 CLI 실행 전에 거부했다.
+- 기존 마이그레이션에는 별도 확장 설치문이 없다. Supabase 기본 확장과 PostgreSQL 내장 `gen_random_uuid()`를 사용한다. 로컬 이미지에서 `pgcrypto`가 설치된 상태를 확인했다. `pg_cron`은 이미지에 포함됐으며 설치나 R7 정기 작업 등록은 이번 단계에서 필요하지 않았다.
+- 기존 verify 7개(R2, R4~R9)를 Docker DB 컨테이너에서 `psql -v ON_ERROR_STOP=1`로 실행했다. 모두 성공 메시지와 롤백을 확인했고, 테스트 종료 후 `auth.users`는 0건이었다. 루프백 주소의 API·DB·Studio·메일함 포트에서 TCP 접속을 확인했다.
+- Codex 기본 샌드박스는 Docker 소켓 접속을 차단해 Docker 검증은 권한을 높여 실행했다. CLI 텔레메트리와 업데이트 확인은 로컬 명령의 환경에서 비활성화했다. Docker Desktop은 전용 브리지의 루프백 설정에도 게시 포트를 모든 호스트 인터페이스에 열었다. 실제 `docker ps`와 macOS 리스너를 확인한 뒤 실험용 네트워크를 삭제했고, 검증 후 스택을 종료했다.
+- 사용자는 Docker Desktop을 켜고 신뢰할 수 있는 네트워크에서 `npm run db:start`, `npm run db:stop`, `npm run db:reset`을 사용한다. 중지 시 로컬 DB 볼륨은 보존한다. 시작·종료·초기화 방법과 접속 주소를 [README](../README.md#격리된-로컬-supabase-테스트-db)에 기록했다.
+- `node --check scripts/local-supabase.mjs`, `npm run lint`, `git diff --check`가 통과했다. 원격 Supabase 접속·변경, 실제 데이터 복사, 기존 환경 파일 읽기·변경, 제품 코드와 기존 migration·verify 수정은 없었다. 앱 typecheck·build, 브라우저 로그인·메일 수신, 정기 만료 Cron 작업은 미실행이다.
+
+### S5-3 커밋 전 검토
+
+- 변경 파일 8개에서 비밀값, 실제 원격 DB 식별 정보, 개인 절대 경로를 발견하지 않았다. 초기화가 `--local --no-seed`에 고정되고 추가 인수를 CLI 실행 전에 거부하는 것을 확인했다. CLI는 임시 작업 디렉터리와 별도 상태 경로를 사용하며, 기존 프로젝트 연결 정보와 원격 대상 환경변수를 받지 않는다.
+- 환경 파일을 제외한 임시 복사본에서 `npm run typecheck`를 통과했다. `npm run lint`와 `git diff --check`도 통과했다. Docker에서 해당 프로젝트의 실행 중인 컨테이너가 없음을 확인했다. 기존 SQL 검증은 반복하지 않았다.
+- 공식 로컬 실행 안내의 전용 브리지 방식은 앞선 실측에서 Docker Desktop 29.10.1의 포트를 루프백으로 제한하지 못했다. CLI 3.6.0의 기존 `start` 경로에는 게시 주소를 직접 지정하는 옵션을 확인하지 못했다. Docker가 지원하는 명시적 루프백 게시를 적용하려면 실행 구성을 바꾸고 다시 검증해야 한다. 방화벽과 Docker 전역 설정은 변경하지 않았으며, 포트 제한이 해결될 때까지 커밋을 보류했다. [Supabase 로컬 실행 안내](https://supabase.com/docs/guides/local-development) · [Docker 포트 게시](https://docs.docker.com/engine/network/port-publishing/)
+
+## 2026-12-11 · S5-3B 로컬 Supabase 포트 게시
+
+- 설치 버전은 Docker Desktop 4.102.0과 Engine 29.10.1이다. Supabase CLI 3.6.0 소스에서 기존 `start`가 PostgreSQL·Kong·Studio·Mailpit에 호스트 IP 없는 `-p 호스트포트:컨테이너포트`를 생성함을 확인했다. `--network-id`는 Docker 네트워크 선택에 사용한다. [CLI 3.6.0 포트 인수 구현](https://github.com/supabase/cli/blob/v3.6.0/apps/cli/src/command-internal/db-bootstrap/docker-create-args.ts#L184-L187)
+- 캐시 이미지로 임시 TCP 컨테이너만 실행했다. `host_binding_ipv4=127.0.0.1`인 동일 브리지에서 주소를 생략하면 Docker가 `0.0.0.0`과 `::`에 포트를 게시했고, macOS에서 Docker 백엔드가 와일드카드 주소를 열었다. 주소를 명시하면 각각 `127.0.0.1`과 `::1`에만 리스너가 생겼다. Moby의 Linux 브리지는 네트워크 기본 주소를 포트 매핑에 전달하지만, 이 환경에서는 Desktop의 macOS 포트 포워딩 결과에 그 값이 반영되지 않았다. Desktop 내부에서 값이 사라지는 구체적인 지점은 확인하지 못했다. [Moby 브리지 매핑](https://github.com/moby/moby/blob/docker-v29.10.1/daemon/libnetwork/drivers/bridge/bridge_linux.go#L1628) · [Docker Desktop 네트워킹](https://docs.docker.com/desktop/features/networking/)
+- 현재 `start`·`stop`·`reset` 흐름을 유지하면서 적용할 프로젝트별 공식 옵션은 확인하지 못했다. Docker Compose의 명시적 게시나 Supabase의 실험적 `stack` 모드로 전환하면 실행 방식과 로컬 DB 상태 관리가 달라져 적용하지 않았다. [Docker 포트 게시](https://docs.docker.com/engine/network/port-publishing/) · [Supabase 런타임 안내](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes)
+- Docker Desktop의 **Settings → Resources → Network → Port binding behavior → Localhost by default**가 이 스택에 맞는 전역 설정이다. 주소를 생략해 새로 게시하는 다른 컨테이너도 영향을 받는다. **Localhost only**는 명시적 LAN 게시도 제한하는 정책이다. 설정을 적용한 뒤 `npm run db:start`로 컨테이너를 새로 만들고 `docker --context desktop-linux ps --filter name=teum-booking-local-test`와 `lsof -nP -sTCP:LISTEN -iTCP:54321 -iTCP:54322 -iTCP:54323 -iTCP:54324`로 확인한다. 열린 주소는 `127.0.0.1` 또는 `::1`이어야 하며, 다른 LAN 기기에서 Mac의 비루프백 IPv4·IPv6 주소로 접속하면 두 주소 계열 모두 실패해야 한다. 검증 후 `npm run db:stop`으로 종료한다. [Docker Desktop 포트 바인딩 정책](https://docs.docker.com/desktop/enterprise/hardened-desktop/settings-management/settings-reference/#port-binding-behavior)
+- 전역 설정이나 방화벽을 바꾸지 않아 설정 적용 후 Supabase 검증은 미실행이다. 임시 테스트 리소스를 정리했고, Supabase 컨테이너와 포트 54321~54324의 리스너가 없음을 확인했다. 기존 SQL 검증은 반복하지 않았다.
+
+### S5-3B 최종 검증
+
+- 사용자가 Docker Desktop의 **Localhost by default**를 적용한 뒤 `npm run db:start`로 새 컨테이너를 시작했다. `docker ps`, `docker inspect`, macOS `lsof`에서 API 54321, DB 54322, Studio 54323, 메일함 54324의 호스트 리스너가 `127.0.0.1`과 `::1`로 제한된 것을 확인했다. 나머지 서비스의 포트는 호스트에 게시되지 않았다. Supabase CLI는 여전히 모든 인터페이스에 열린다는 기본 안내를 출력하므로 실제 호스트 리스너를 기준으로 판정했다.
+- Mac에서 네 포트 모두 IPv4·IPv6 루프백으로 TCP 접속이 성공했다. 같은 Mac의 비루프백 IPv4 주소에서는 접속이 거부됐고 비루프백 IPv6 주소에서는 시간이 초과됐다. 별도 LAN 기기의 접속은 미검증이다.
+- Supabase 시작의 헬스체크를 통과했다. PostgreSQL 17.12에서 `select 1`이 성공했고, HTTP 루트 요청에는 API 404, Studio 307, 메일함 200이 응답했다. 기존 SQL 검증·타입 검사·린트는 반복하지 않았다. 검증 후 `npm run db:stop`을 실행했다.

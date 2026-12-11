@@ -6,13 +6,14 @@
 
 ## 적용 순서
 
-1. Docker 호환 런타임을 시작하고 Supabase CLI와 PostgreSQL 클라이언트(`psql`)를 준비한다. 프로젝트에 Supabase CLI 설정 파일이 없다면 프로젝트 루트에서 `supabase init`을 한 번 실행한다. [Supabase 로컬 개발 안내](https://supabase.com/docs/guides/local-development/cli/getting-started)
-2. 프로젝트 루트에서 `supabase start`로 로컬 스택을 시작한다. `supabase migration up`으로 로컬 스택에 미적용 마이그레이션을 적용하고, `supabase migration list`로 로컬 적용 여부를 확인한다. 첫 시작에 자동으로 적용되었다면 추가 적용할 항목이 없다. 원격 대상 옵션은 사용하지 않는다. [마이그레이션](../supabase/migrations/20261127020000_r2_booking_foundation.sql) · [CLI 명령](https://supabase.com/docs/reference/cli/supabase-migration-up)
-3. 로컬 관리자 계정으로 아래 명령을 실행한다. 포트를 변경했다면 로컬 포트로 바꾼다. `-W`는 비밀번호를 프롬프트로 받는다. 마지막에 `R2 foundation checks passed`가 표시되어야 한다. 테스트는 가상 사용자·예약을 만들고 전체 롤백한다. 이 파일은 일반 SQL이므로 아래 `psql` 명령으로 실행한다. [검증 SQL](../supabase/verify/r2_booking_foundation.sql)
+1. Docker Desktop을 실행하고 프로젝트 루트에서 `npm ci`로 고정된 Supabase CLI를 설치한다. [로컬 Supabase 테스트 DB 안내](../README.md#격리된-로컬-supabase-테스트-db)
+2. `npm run db:start`로 격리된 로컬 스택을 시작한다. 깨끗한 로컬 DB에 모든 마이그레이션을 다시 적용하려면 스택이 실행 중일 때 `npm run db:reset`을 실행한다. [R2 마이그레이션](../supabase/migrations/20261127020000_r2_booking_foundation.sql)
+3. macOS Docker Desktop에서는 로컬 DB 컨테이너의 `psql`로 아래 명령을 실행한다. 마지막에 `R2 foundation checks passed`가 표시되어야 한다. 테스트는 가상 사용자·예약을 만들고 전체 롤백한다. [검증 SQL](../supabase/verify/r2_booking_foundation.sql)
 
 ```sh
-psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -W \
-  -v ON_ERROR_STOP=1 -f supabase/verify/r2_booking_foundation.sql
+docker --context desktop-linux exec -i supabase_db_teum-booking-local-test \
+  psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  < supabase/verify/r2_booking_foundation.sql
 ```
 
 4. 앱에서 로컬 Supabase 클라이언트를 사용할 때 `.env.local`의 기존 `NEXT_PUBLIC_SUPABASE_URL` 및 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`에 같은 로컬 프로젝트의 URL과 publishable key(`sb_publishable_…`)를 입력한다. Next.js 개발 서버가 실행 중이라면 설정을 다시 읽도록 재시작한다. 이 단계에서 홈페이지에 설정값이나 DB 연결 결과를 추가하지 않았다. [환경변수 예시](../.env.example)

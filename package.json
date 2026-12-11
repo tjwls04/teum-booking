@@ -10,6 +10,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "db:start": "node scripts/local-supabase.mjs start",
+    "db:stop": "node scripts/local-supabase.mjs stop",
+    "db:reset": "node scripts/local-supabase.mjs reset",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "biome lint --error-on-warnings ."
   },
@@ -28,6 +31,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/web-push": "3.6.4",
+    "supabase": "3.6.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3"
   }
