@@ -74,7 +74,16 @@ jobs:
       - name: SQL regression
         run: npm run test:db
       - name: PostgreSQL concurrency
-        run: npm run test:db:concurrency
+        # The test reporter never prints SQL, claims or tokens. On failure, copy the failing
+        # test names and assertion text into an annotation, which is readable without log access.
+        run: |
+          set +e
+          npm run test:db:concurrency 2>&1 | tee "$RUNNER_TEMP/concurrency.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=concurrency-failure::$(grep -E '✖|not ok|Error|expected|actual|message|timed out|시험|확인' "$RUNNER_TEMP/concurrency.log" | head -40 | tr '\n' ' ' | cut -c1-3500)"
+          fi
+          exit "$status"
       - name: Diagnose DB test failure
         # Re-runs the read-only SQL regression (every file rolls back) and publishes its
         # non-secret output plus port bindings as an annotation, readable without log access.
