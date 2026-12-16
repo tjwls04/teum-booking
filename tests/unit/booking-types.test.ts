@@ -65,7 +65,7 @@ describe("서울 시각 표시", () => {
 describe("bookingTerms", () => {
   const catalog: Catalog = {
     name: "샵", today: "2026-12-17", lastDay: "2027-03-17", policyRevision: 3, cancellationPolicy: "시작 전까지 취소",
-    depositPolicy: "이체 후 알려 주세요", reportMinutes: 60, cancellationMinutes: 0, services: [],
+    depositPolicy: "이체 후 알려 주세요", depositAccountRevision: null, reportMinutes: 60, cancellationMinutes: 0, services: [],
   };
   const service: PublicService = {
     id: "s1", name: "커트", description: "설명", revision: 1, duration: 30, buffer: 15, price: 30000, deposit: 5000,

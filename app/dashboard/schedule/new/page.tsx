@@ -1,20 +1,18 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
-import { won } from "../../../../lib/booking/types";
 import { seoulDay, validDay } from "../../../../lib/dashboard/schedule";
 import { requireShop } from "../../../../lib/dashboard/server";
 import { Heading, ReadError } from "../../section";
 import { Field, SelectField, ServiceRequestId, SettingsForm } from "../../settings-form";
 import { manualBooking } from "../actions";
-
-type Choice = { id: string; name: string; revision: number; price_krw: number; deposit_krw: number };
+import { type ManualService, ManualServiceField } from "./service-field";
 
 export default async function ManualPage({ searchParams }: PageProps<"/dashboard/schedule/new">) {
   const { supabase, shop } = await requireShop();
   const params = await searchParams;
   const day = validDay(params.date) ? params.date : seoulDay();
   const { data, error } = await supabase.from("services").select("id,name,revision,price_krw,deposit_krw")
-    .eq("shop_id", shop.id).eq("is_active", true).order("created_at").returns<Choice[]>();
+    .eq("shop_id", shop.id).eq("is_active", true).order("created_at").returns<ManualService[]>();
   const services = data ?? [];
   return (
     <>
@@ -27,8 +25,7 @@ export default async function ManualPage({ searchParams }: PageProps<"/dashboard
           <input type="hidden" name="shop" value={shop.id} />
           <input type="hidden" name="policy" value={shop.policy_revision} />
           <ServiceRequestId initial={randomUUID()} />
-          <SelectField name="service" label="시술" initial={`${services[0].id}:${services[0].revision}`}
-            options={services.map((item) => [`${item.id}:${item.revision}`, `${item.name} · ${won(item.price_krw)} (예약금 ${won(item.deposit_krw)})`])} />
+          <ManualServiceField services={services} />
           <Field label="예약 시작 (서울 시간)" name="start" type="datetime-local" step={900} initial={`${day}T09:00`} required />
           <Field label="고객 이름" name="name" maxLength={60} required />
           <Field label="휴대전화 번호" name="phone" type="tel" maxLength={20} autoComplete="off" required />

@@ -61,6 +61,44 @@ begin
 end;
 $$;
 
+do $$
+declare
+  a constant uuid := 'f5000000-0000-4000-8000-000000000011';
+  first_revision uuid := (public.r5_catalog('r5-test-a')->>'depositAccountRevision')::uuid;
+  revised uuid;
+  current_revision uuid;
+begin
+  if first_revision is null or public.r5_catalog('r5-test-b')->>'depositAccountRevision' is not null then
+    raise exception 'Catalog account revision missing or outside shop';
+  end if;
+  update public.shop_bank_accounts set bank_name = bank_name, account_number = account_number, account_holder = account_holder
+  where shop_id = a;
+  if (public.r5_catalog('r5-test-a')->>'depositAccountRevision')::uuid is distinct from first_revision then
+    raise exception 'Unchanged account received a new revision';
+  end if;
+  update public.shop_bank_accounts set bank_name = 'Fixture new bank' where shop_id = a;
+  revised := (public.r5_catalog('r5-test-a')->>'depositAccountRevision')::uuid;
+  if revised is null or revised = first_revision then
+    raise exception 'Changed account kept its old revision';
+  end if;
+  update public.shop_bank_accounts set bank_name = 'Fixture bank' where shop_id = a;
+  current_revision := (public.r5_catalog('r5-test-a')->>'depositAccountRevision')::uuid;
+  if current_revision is null or current_revision in (first_revision, revised) then
+    raise exception 'Restored account reused a revision';
+  end if;
+  delete from public.shop_bank_accounts where shop_id = a;
+  if public.r5_catalog('r5-test-a')->>'depositAccountRevision' is not null then
+    raise exception 'Deleted account kept its revision';
+  end if;
+  insert into public.shop_bank_accounts (shop_id, bank_name, account_number, account_holder)
+  values (a, 'Fixture bank', '123456', 'Fixture holder');
+  if (public.r5_catalog('r5-test-a')->>'depositAccountRevision')::uuid is null
+    or (public.r5_catalog('r5-test-a')->>'depositAccountRevision')::uuid in (first_revision, revised, current_revision) then
+    raise exception 'Recreated account reused a revision';
+  end if;
+end;
+$$;
+
 set local role service_role;
 do $$
 declare
@@ -76,7 +114,7 @@ declare
   test_case record;
 begin
   res := public.r5_catalog('r5-test-a');
-  if jsonb_array_length(res->'services') <> 2 or res::text ~ 'Internal only|Fixture bank|123456|owner_user_id'
+  if jsonb_array_length(res->'services') <> 2 or res::text ~ 'Internal only|Fixture bank|Fixture holder|"123456"|owner_user_id'
     or (res->>'lastDay')::date <> d + 88 then raise exception 'Catalog visibility/window failed'; end if;
   slots := public.r5_slots('r5-test-a', basic, d, 1, 1);
   if not slots @> jsonb_build_array(anchor + interval '9h', anchor + interval '11h 15min')
@@ -152,7 +190,7 @@ begin
   perform public.r5_create('r5-test-a', with_deposit, anchor + interval '14h', 1, 1,
     'Fixture guest', '01000000000', 'r5-privacy-v1', gen_random_uuid(), '51' || repeat('2',62));
   perform public.r5_create('r5-test-a', with_deposit, anchor + interval '15h', 1, 1,
-    'Fixture guest', '01000000000', 'r5-privacy-v1', gen_random_uuid(), '51' || repeat('4',62));
+    'Fixture guest', '01000000000', 'r5-privacy-v1', 'f5000000-0000-4000-8000-000000000054', '51' || repeat('4',62));
   res := public.r5_confirmation('51' || repeat('2',62), false);
   if res->>'status' <> 'pending_deposit' or res#>>'{account,number}' is distinct from '123456' then
     raise exception 'Payment instructions not scoped to pending token';
@@ -178,6 +216,8 @@ update public.bookings set created_at = now() - interval '2h', deposit_due_at = 
 where confirmation_token_hash in (decode('51' || repeat('2',62),'hex'),decode('51' || repeat('4',62),'hex'));
 update public.shops set slug = 'r5-test-a-renamed', policy_revision = 2
 where id = 'f5000000-0000-4000-8000-000000000011';
+update public.shop_bank_accounts set account_number = '987654'
+where shop_id = 'f5000000-0000-4000-8000-000000000011';
 
 set local role service_role;
 do $$
@@ -189,6 +229,13 @@ begin
   res := public.r5_create('r5-test-a', 'f5000000-0000-4000-8000-000000000021', anchor + interval '9h', 1, 1,
     'Fixture guest', '01000000000', 'r5-privacy-v1', 'f5000000-0000-4000-8000-000000000051', '51' || repeat('1',62));
   if res <> '{"created":false}'::jsonb then raise exception 'Retry with stale policy/renamed slug failed'; end if;
+
+  res := public.r5_create('r5-test-a', 'f5000000-0000-4000-8000-000000000022', anchor + interval '15h', 1, 1,
+    'Fixture guest', '01000000000', 'r5-privacy-v1', 'f5000000-0000-4000-8000-000000000054', '51' || repeat('4',62));
+  if res <> '{"created":false}'::jsonb or not exists (
+    select from public.bookings where confirmation_token_hash = decode('51' || repeat('4',62),'hex')
+      and deposit_account_number = '123456'
+  ) then raise exception 'Retry after account change lost the original reservation snapshot'; end if;
 
   perform public.r5_create('r5-test-a-renamed', 'f5000000-0000-4000-8000-000000000021', anchor + interval '14h', 1, 2,
     'Fixture guest', '01000000000', 'r5-privacy-v1', gen_random_uuid(), '51' || repeat('6',62));

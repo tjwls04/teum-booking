@@ -5,8 +5,9 @@ import { bookingRequest } from "../../../lib/booking/client";
 import { type BookingRequest, bookingTerms, type Catalog, consentVersion, seoulClock, validToken, won } from "../../../lib/booking/types";
 import styles from "../booking.module.css";
 
-// terms: 고객이 동의한 예약 조건. 새로고침 뒤에도 같은 조건이면 동의를 유지하는 데만 쓰고 서버로 보내지 않는다.
-type Envelope = { token: string; booking: BookingRequest; terms?: string };
+// 고객이 동의한 조건은 새로고침 뒤에도 동의를 비교하는 데만 쓰고 서버로 보내지 않는다.
+type Consent = { terms: string; accountRevision?: string };
+type Envelope = { token: string; booking: BookingRequest } & Partial<Consent>;
 type Times = { key: string; value: string[]; error?: string };
 const failed = "예약 결과를 아직 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.";
 
@@ -25,7 +26,7 @@ export function BookingForm({ slug }: { slug: string }) {
   const [start, setStart] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [consent, setConsent] = useState("");
+  const [consent, setConsent] = useState<Consent>();
   const [times, setTimes] = useState<Times>();
   const [pending, setPending] = useState<Envelope>();
   const [localReady, setLocalReady] = useState(false);
@@ -47,7 +48,9 @@ export function BookingForm({ slug }: { slug: string }) {
         setCustomerPhone(stored.booking.phone);
         setService(stored.booking.service);
         setDay(new Date(stored.booking.start).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }));
-        if (typeof stored.terms === "string") setConsent(stored.terms);
+        if (typeof stored.terms === "string") {
+          setConsent({ terms: stored.terms, accountRevision: stored.accountRevision });
+        }
       }
       setLocalReady(true);
     } catch {
@@ -74,8 +77,10 @@ export function BookingForm({ slug }: { slug: string }) {
   const service = catalog?.services.find((item) => item.id === serviceId);
   // 동의는 체크 당시의 예약 조건과 현재 조건이 같을 때만 유지한다.
   const terms = catalog && service ? bookingTerms(catalog, service) : "";
-  const consented = terms !== "" && consent === terms;
-  const termsChanged = terms !== "" && consent !== "" && !consented;
+  const accountRevision = service && service.deposit > 0 ? catalog?.depositAccountRevision ?? undefined : undefined;
+  const consented = terms !== "" && consent?.terms === terms && consent.accountRevision === accountRevision;
+  const termsChanged = terms !== "" && consent !== undefined && !consented;
+  const accountChanged = consent?.accountRevision !== undefined && consent.accountRevision !== accountRevision;
   const revision = service?.revision;
   const policy = catalog?.policyRevision;
   const slotKey = `${serviceId}:${day}:${revision}:${policy}:${slotVersion}`;
@@ -127,7 +132,7 @@ export function BookingForm({ slug }: { slug: string }) {
     if (submitting.current || pending || !service || !policy || !localReady || !validTimes?.value.includes(start)) return;
 
     const form = new FormData(event.currentTarget);
-    if (form.get("consent") !== "yes") return;
+    if (!consented || form.get("consent") !== "yes") return;
     const name = String(form.get("name") ?? "").trim();
     const phone = String(form.get("phone") ?? "").replace(/[ -]/g, "");
     if (!name || /[\p{Cc}]/u.test(name) || !/^01[016789][0-9]{7,8}$/.test(phone)) {
@@ -139,6 +144,7 @@ export function BookingForm({ slug }: { slug: string }) {
         token: newToken(),
         booking: { slug, service: service.id, start, revision: service.revision, policy, name, phone, consent: consentVersion, key: crypto.randomUUID() },
         terms,
+        accountRevision,
       };
       sessionStorage.setItem(storageKey, JSON.stringify(envelope));
       setPending(envelope);
@@ -181,7 +187,7 @@ export function BookingForm({ slug }: { slug: string }) {
                   <legend>시술</legend>
                   <label className="grid gap-2">
                     시술 선택
-                    <select className="auth-input" value={serviceId} onChange={(event) => { setService(event.currentTarget.value); setStart(""); setConsent(""); }}>
+                    <select className="auth-input" value={serviceId} onChange={(event) => { setService(event.currentTarget.value); setStart(""); setConsent(undefined); }}>
                       {catalog.services.map((item) => <option key={item.id} value={item.id}>{item.name} · {won(item.price)}</option>)}
                     </select>
                   </label>
@@ -238,10 +244,12 @@ export function BookingForm({ slug }: { slug: string }) {
                     maxLength={60} value={customerName} onChange={(event) => setCustomerName(event.currentTarget.value)} required /></label>
                   <label className="grid gap-2">휴대전화 번호<input className="auth-input" name="phone" type="tel" autoComplete="tel-national"
                     maxLength={20} value={customerPhone} onChange={(event) => setCustomerPhone(event.currentTarget.value)} required /></label>
-                  {termsChanged && <p className="auth-notice" role="status">예약 조건이 바뀌어 다시 동의가 필요해요. 위 내용을 확인하고 다시 체크해 주세요.</p>}
+                  {termsChanged && <p className="auth-notice" role="status">{accountChanged
+                    ? "예약금 입금 계좌가 바뀌었어요. 위 예약 조건을 확인하고 다시 동의해 주세요. 새 계좌는 예약 신청 후 확인할 수 있어요."
+                    : "예약 조건이 바뀌어 다시 동의가 필요해요. 위 내용을 확인하고 다시 체크해 주세요."}</p>}
                   <label className={styles.choice}>
                     <input type="checkbox" name="consent" value="yes" required checked={consented}
-                      onChange={(event) => setConsent(event.currentTarget.checked ? terms : "")} />
+                      onChange={(event) => setConsent(event.currentTarget.checked ? { terms, accountRevision } : undefined)} />
                     <span>예약 조건을 확인했으며, 예약 처리 및 문의 대응을 위한 이름·휴대전화 번호 수집과 이용에 동의합니다. (필수)</span>
                   </label>
                 </fieldset>

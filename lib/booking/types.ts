@@ -18,6 +18,7 @@ export type Catalog = {
   policyRevision: number;
   cancellationPolicy: string;
   depositPolicy: string;
+  depositAccountRevision: string | null;
   reportMinutes: number;
   cancellationMinutes: number;
   services: PublicService[];

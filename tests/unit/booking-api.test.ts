@@ -33,7 +33,7 @@ const slotsBody = { slug: "my-shop", service, day: "2026-12-20", revision: 3, po
 
 const catalog = {
   name: "샵", today: "2026-12-16", lastDay: "2027-01-14", policyRevision: 2,
-  cancellationPolicy: "하루 전까지", depositPolicy: "", reportMinutes: 60, cancellationMinutes: 1440,
+  cancellationPolicy: "하루 전까지", depositPolicy: "", depositAccountRevision: null, reportMinutes: 60, cancellationMinutes: 1440,
   services: [{ id: service, name: "커트", description: "", revision: 3, duration: 30, buffer: 15, price: 30000, deposit: 0 }],
 } satisfies Catalog;
 const slots = ["2026-12-20T01:15:00+00:00", "2026-12-20T01:30:00+00:00"];
