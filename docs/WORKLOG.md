@@ -549,3 +549,35 @@ AGENTS.md에 스킬 사용 시점과 우선순위를 두 줄로 추가했고, AI
 - 재현: 임시로 `database` job을 독립 러너 6개, 12개로 병렬 실행했다(재시도 아님, 각각 1회). 6개는 모두 통과, 12개 중 1개가 재현됐고 원인은 `pid=1750 user=- type=autovacuum worker app= state=active started_s_ago=0`이었다. 가설(러너 속도에 따라 테스트 데이터 커밋 직후 자동 통계 갱신이 겹침)은 시점 정황에서 나온 추정이다.
 - 수정: [DECISIONS](DECISIONS.md#2026-12-16--s5-8b-전용-db-검사에-autovacuum-worker-허용)의 좁은 허용 한 줄. 안전 검사 제거·무조건 통과·자동 재시도는 없다. 수정 뒤 12개 병렬 실행과 `app` 모두 성공(`45117ec`). 최신 `a59acd1` 실행도 성공이었다. 임시 matrix는 제거했다.
 - 미검증: 장기 반복 안정성(발생률이 낮아 12회 통과가 증명은 아니다), 다른 내부 프로세스 출현, PR·fork 이벤트, 러너 npm 버전. Knowledge Base 갱신 필요: "전역 함수 사전 검사의 백엔드 허용 목록은 CI에서 autovacuum worker를 만난다".
+
+## 2026-12-17 · S5-9 Playwright E2E 구축
+
+사용자 요청으로 로컬 커밋과 `ci/validation` push까지 수행한다(AGENTS.md의 승인 규칙에 대한 이번 요청의 명시 지시). main 변경·PR·운영 DB·배포·전역 설정·Knowledge Base 변경은 없었다.
+
+### 변경
+- 추가: `@playwright/test` 1.66.0(정확히 고정, devDependency), [`playwright.config.ts`](../playwright.config.ts), [`scripts/e2e.mjs`](../scripts/e2e.mjs), [`tests/e2e/`](../tests/e2e/)(테스트 6개 파일·보조 4개), `npm run test:e2e`, CI의 `e2e` 작업, `.gitignore`의 `test-results/`·`playwright-report/`. 갱신: README, TEST_PLAN(S5-9 섹션과 자동화 순서 표), TEST_ACCESS·TEST_BOOKING·TEST_OPERATIONS의 해당 ID 현재 열, DECISIONS. 제품 코드·마이그레이션·`supabase/config.toml`·기존 테스트와 DB 스크립트는 바꾸지 않았다.
+- 시작 상태: 브랜치 `ci/validation`, 작업 트리 깨끗함, 로컬 Supabase는 정지 상태(볼륨 2개 보존). `npm run db:start`로 기존 볼륨에서 시작했고 시작 직후 사용자·샵·예약·차단이 모두 0건임을 읽기 전용으로 확인했다. `db:reset`은 실행하지 않았다.
+
+### 검증(로컬, macOS, Node 24.22.3, npm 11.19.1, Docker Desktop 29.10.1, 로컬 PostgreSQL 17.12)
+- `npm run test:e2e`: **14건(desktop 13·mobile 1) 모두 통과**. 최종 구성의 전체 실행 2회 통과, 그 전 13건 구성(가입 테스트 추가 전) 연속 3회 통과(처음 수정 사이클의 실패는 아래 문제 참고). 한 번의 실행은 빌드 제외 약 9초. 매 실행 뒤 접두사 데이터 정리와 잔존 0을 확인했다.
+- 검증한 흐름: 사업자 로그인·로그아웃, 비로그인 대시보드 차단, 사업자 간 격리, 고객 공개 링크, 고객 예약·완료 확인, 예약금 없는 예약 자동 확정, 예약금 신고·사업자 승인, 사업자 변경·취소, 취소 후 재예약, 중복 예약 거절, 응답 유실·저장 전 단절 복구, 모바일 예약 흐름, 그리고 가입·로컬 메일함 인증·첫 샵 등록. ID와 범위는 [S5-9](TEST_PLAN.md#s5-9-playwright-e2e).
+- 검출력 확인(변이 실험): 제품 코드를 임시로 바꿔 E2E-02(인증 리다이렉트 제거)와 E2E-11(재시도마다 새 키 발급)이 각각 실패함을 확인하고 `git checkout`으로 원복했다. 이 실패는 정상 실행 집계에서 제외했다.
+- 기존 검증 보존: `npm run typecheck`, `npm run lint`(163개 파일), `npm run test:unit:tz` UTC·Asia/Seoul 각 18개 파일 719건, `npm run test:db` SQL 7/7, `npm run test:db:concurrency` 40건(실패·건너뜀·취소 0)을 E2E 실행 뒤에도 그대로 통과했다. E2E 뒤 로컬 DB의 사용자·샵·예약은 0건이다.
+- 실행기 확인: SIGINT 중단 뒤 서버 프로세스가 남지 않고 정리가 수행됐다.
+
+### 문제와 해결(테스트 작성 중)
+- 같은 주소로의 `goto`는 hash 이동이라 확인 화면을 다시 조회하지 않았다. `reload`로 바꿨다. 시술 이름이 두 샵에서 같아 격리 판정이 불가능했다. 샵 라벨을 이름에 넣었다. 인증 사용자는 `bookings`를 열 단위 권한으로만 읽을 수 있어 `select *`가 거절됐다(예상된 권한 동작). 읽기 대상 열을 `shop_id`로 좁혔다.
+- 어떤 테스트도 조건·권한·검증을 완화해 통과시키지 않았다.
+
+### 발견된 제품 관찰(제품 변경은 하지 않았다)
+- **경미·확정 아님 — WEB-06:** 시간 충돌로 거절된 뒤 양식이 다시 만들어져 이름·연락처는 유지되지만 필수 동의 체크는 해제된다. PRD §5는 "입력을 유지하고 시간만 다시 선택"이라고 쓴다. 동의를 다시 받는 것이 의도일 수 있어 요구사항으로 확정하지 않고 보고한다. E2E-10은 현재 동작(해제됨, 다시 체크하면 제출)을 확인한다.
+- 앞선 NET-01 개선 과제(HTTP 200의 규격 외 JSON)는 이번 범위가 아니어서 확인하지 않았다.
+- 구현되지 않아 E2E를 만들지 않음: 고객 직접 취소(WEB-07), 사업자 일정의 주기 갱신(NET-03, 검색으로 코드 부재만 확인).
+
+### 미검증·남은 위험
+- 미실행 ID와 변형은 [S5-9](TEST_PLAN.md#s5-9-playwright-e2e)의 "범위 밖이라 미실행"과 각 행의 현재 열에 있다. 모든 연결 ID는 **부분 실행**이며 ID 전체 통과로 집계하지 않는다.
+- Chromium(데스크톱·Pixel 7 412px)만 확인했다. 320·360px, 실기기, iOS Safari, Firefox, 키보드가 올라온 화면, HTTPS 전용 쿠키 속성, 프록시 IP 헤더, 푸시, 실제 메일 공급자·템플릿 설정은 미검증이다.
+- 반복 안정성: 위 로컬 통과 횟수가 전부다. 로컬 Auth 로그인 5분당 제한 때문에 짧은 간격의 반복 실행은 실패할 수 있다(원인이 메시지에 표시된다).
+- 사용자가 확인할 행동: 없음(트레이스는 로컬 `test-results/`에만 있다). CI 결과는 아래 후속 항목에 기록한다.
+- Knowledge Base 갱신 필요: "로컬 Auth의 5분당 로그인 제한 때문에 E2E는 워커별로 세션을 재사용한다", "E2E trace는 세션 쿠키를 담으므로 public 저장소 CI에 올리지 않는다", "같은 주소 goto는 재조회가 아니다".
+

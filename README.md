@@ -62,12 +62,31 @@ npm run db:stop
 
 `npm run test:unit`은 Vitest로 DB·Docker·네트워크 없이 입력 검증, 서울 날짜 계산, 오류 문구 변환, 인증 이동, 푸시 보안 검사를 확인합니다. `npm run test:unit:tz`는 `TZ=UTC`와 `TZ=Asia/Seoul`에서 각각 실행합니다. 예약 규칙·권한·경합은 이 테스트가 아니라 위의 SQL 회귀와 PostgreSQL 동시성 테스트에서 확인합니다. [범위와 한계](docs/TEST_PLAN.md#s5-7-typescript-단위-테스트)
 
+## Playwright E2E 테스트
+
+실제 Next.js(`next start`)와 로컬 Supabase(Auth·PostgreSQL·메일함)를 Chromium으로 연결해 핵심 사용자 흐름 14개를 검증합니다. Docker Desktop과 `npm ci`가 필요하고, 브라우저는 처음 한 번 `npx playwright install chromium`으로 받습니다. Playwright는 `1.66.0`으로 고정했습니다.
+
+```sh
+npm run db:start        # 이미 실행 중이면 생략
+npm run test:e2e
+npm run test:e2e -- -g "E2E-07"          # Playwright 인수는 그대로 전달됩니다
+npm run test:e2e -- --project=mobile
+```
+
+- 실행기([`scripts/e2e.mjs`](scripts/e2e.mjs))는 전용 로컬 스택(프로젝트 `teum-booking-local-test`, 루프백 포트, 마이그레이션 7개)이 이미 실행 중인지 확인하고, 이번 실행에서 앱을 새로 빌드해 빈 포트에 띄웁니다. 스택을 시작·초기화·종료하지 않으며 기존 로컬 데이터를 지우지 않습니다. `SUPABASE_*`, `PG*`, `DOCKER_*` 등 연결 환경변수가 있으면 DB 스크립트와 같이 거부합니다.
+- 로컬 API 키는 실행 중인 스택에서 읽어 출력 없이 앱 서버와 테스트 프로세스에만 전달합니다. 앱이 읽는 설정 9개를 모두 명시하므로 `.env.local`과 운영 설정에 의존하지 않습니다. 운영 DB·외부 서비스에 접속하지 않고 외부 이메일·푸시를 보내지 않습니다.
+- 테스트 데이터는 실행마다 `e2e-<실행 ID>-` 접두사의 사업자·샵으로 만들고, 종료(실패·중단 포함) 때 그 접두사의 행만 지운 뒤 잔존 0을 확인합니다. 비정상 종료로 남은 2시간 넘은 `e2e-` 데이터는 다음 실행 시작 때 정리합니다. 전용 DB 검사(`test:db:concurrency`)는 다른 샵이 없어야 하므로 E2E와 동시에 실행하지 마세요.
+- 실패 시 trace·스크린샷은 로컬 `test-results/`에만 남깁니다. 세션 쿠키와 가짜 고객 정보가 들어 있어 저장소와 CI 아티팩트에는 올리지 않습니다(`npx playwright show-trace <trace.zip>`로 확인). 서버 로그 전체는 `test-results/e2e-server.log`이고, 실패하면 민감값을 가린 마지막 줄을 출력합니다.
+- 로컬 Auth는 5분당 로그인 횟수에 제한이 있고 한 번의 실행에 9회 안팎으로 로그인합니다. 짧은 시간에 여러 번 실행해 제한에 걸리면 잠시 뒤 다시 실행하세요.
+- 각 테스트의 시나리오 ID, 범위와 한계, 구현되지 않아 만들지 않은 항목은 [S5-9](docs/TEST_PLAN.md#s5-9-playwright-e2e)에 있습니다.
+
 ## GitHub Actions CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml)이 `main` push와 모든 pull request에서 두 작업을 병렬로 실행합니다. 배포는 하지 않습니다.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml)이 `main` push와 모든 pull request에서 세 작업을 병렬로 실행합니다. 배포는 하지 않습니다.
 
 - **app**: `npm ci`(기존 잠금 파일) → `typecheck` → `lint` → `test:unit:tz` → `build`. [`.nvmrc`](.nvmrc)의 Node를 쓰고 npm은 그 Node에 포함된 버전을 사용합니다. 빌드에는 가짜 공개 설정(루프백 URL과 `sb_publishable_ci_placeholder_…`)만 이 단계에 넣습니다. 실제 키와 운영 환경변수는 쓰지 않습니다.
 - **database**: 러너에서 새 로컬 Supabase 스택을 시작해 `test:db`와 `test:db:concurrency`를 차례로 실행하고, 성공·실패와 관계없이 `db:stop` 후 프로젝트 컨테이너 잔존 여부를 확인합니다. DB 스크립트는 `SUPABASE_*`, `PG*`, `DOCKER_*` 등 연결 환경변수가 있으면 거부하므로 이 작업에는 어떤 환경변수도 설정하지 않습니다.
+- **e2e**: 별도 러너에서 새 로컬 Supabase 스택을 시작하고 Chromium을 설치해 `npm run test:e2e`를 실행한 뒤 `db:stop`과 컨테이너 잔존 검사를 합니다. `database` 작업과 스택을 공유하지 않습니다(전용 DB 검사가 다른 샵이 없어야 하기 때문). 실패는 Playwright의 GitHub 어노테이션으로 보고하며 trace·스크린샷은 업로드하지 않습니다.
 - 토큰 권한은 `contents: read`뿐이고 워크플로에서 secret을 참조하지 않습니다. fork의 pull request도 같은 검사를 비밀값 없이 실행합니다. Action 두 개는 커밋 SHA로 고정했습니다.
 - DB 스크립트는 DB 포트가 루프백에만 게시돼야 실행됩니다. Docker Engine(Linux)은 기본이 `0.0.0.0`이므로 database 작업이 Supabase CLI가 재사용하는 Docker 네트워크를 호스트 바인딩 `127.0.0.1`로 미리 만든 뒤 시작합니다. 스크립트의 검사는 완화하지 않았습니다.
 - 같은 명령의 macOS 실행과 GitHub 호스트 러너(`ubuntu-24.04`)의 `ci/validation` 브랜치 실행에서 두 작업이 통과했습니다. 아래 범위의 미검증 항목은 남아 있습니다. [범위와 미검증 사항](docs/TEST_PLAN.md#s5-8-github-actions-ci)
