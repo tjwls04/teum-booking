@@ -34,24 +34,36 @@ export type Service = {
 export const serviceColumns =
   "id, name, description, duration_minutes, buffer_minutes, price_krw, deposit_krw, is_active, is_public, revision";
 
-export async function requireBusiness(writeCookies = false) {
+async function businessSession(writeCookies = false) {
   const supabase = await createClient(writeCookies);
   const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !isBusinessUser(user)) redirect("/auth/login");
+  return { supabase, user: !error && isBusinessUser(user) ? user : null, authError: error };
+}
+
+export async function requireBusiness(writeCookies = false) {
+  const { supabase, user } = await businessSession(writeCookies);
+  if (!user) redirect("/auth/login");
   return { supabase, user };
 }
 
-export const dashboardContext = cache(async () => {
-  const { supabase, user } = await requireBusiness();
-  const { data: shop, error } = await supabase
+export const readDashboardContext = cache(async () => {
+  const { supabase, user, authError } = await businessSession();
+  if (!user) return { supabase, user, authError, shop: null, error: null, shopStatus: null };
+  const { data: shop, error, status: shopStatus } = await supabase
     .from("shops")
     .select(
       "id, name, slug, policy_revision, min_notice_minutes, booking_window_days, cancellation_notice_minutes, deposit_report_minutes, cancellation_policy, deposit_policy",
     )
     .eq("owner_user_id", user.id)
     .maybeSingle<Shop>();
-  return { supabase, user, shop, error };
+  return { supabase, user, authError, shop, error, shopStatus };
 });
+
+export async function dashboardContext() {
+  const { supabase, user, shop, error } = await readDashboardContext();
+  if (!user) redirect("/auth/login");
+  return { supabase, user, shop, error };
+}
 
 export async function requireShop() {
   const { supabase, shop, error } = await dashboardContext();

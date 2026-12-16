@@ -8,6 +8,7 @@ export const statusLabels = {
 } as const;
 
 export type BookingStatus = keyof typeof statusLabels;
+export type ScheduleView = "day" | "week" | "month";
 
 export type BookingItem = {
   id: string;
@@ -71,7 +72,7 @@ function addMonths(day: string, n: number) {
   return date.toISOString().slice(0, 10);
 }
 
-export function getRange(day: string, view: "day" | "week" | "month") {
+export function getRange(day: string, view: ScheduleView) {
   if (view === "month") {
     const from = `${day.slice(0, 7)}-01`;
     return { from, until: addMonths(from, 1), previous: addMonths(from, -1), next: addMonths(from, 1) };
@@ -91,4 +92,10 @@ export function startsInSeoul(value: string) {
   const [day, time, extra] = value.split("T");
   if (extra !== undefined || !validDay(day) || !/^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/.test(time ?? "")) return null;
   return `${day}T${time}:00+09:00`;
+}
+
+export function scheduleHref(date: string, view: ScheduleView, status: string) {
+  const params = new URLSearchParams({ date, view });
+  if (status) params.set("status", status);
+  return `/dashboard/schedule?${params}`;
 }

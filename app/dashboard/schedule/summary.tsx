@@ -1,18 +1,9 @@
 import Link from "next/link";
 import { seoulClock } from "../../../lib/booking/types";
-import { addDays, type BookingStatus, type Schedule, seoulDay, statusLabels } from "../../../lib/dashboard/schedule";
+import { addDays, type Schedule, seoulDay, statusLabels } from "../../../lib/dashboard/schedule";
 import type { requireShop } from "../../../lib/dashboard/server";
+import { Counts } from "./counts";
 import styles from "./schedule.module.css";
-
-export function Counts({ summary }: { summary: Schedule["summary"] }) {
-  return (
-    <dl className={styles.counts}>
-      {(Object.entries(statusLabels) as [BookingStatus, string][]).map(([status, text]) => (
-        <div key={status}><dt>{text}</dt><dd className="font-semibold">{summary[status] ?? 0}</dd></div>
-      ))}
-    </dl>
-  );
-}
 
 export async function Today({ supabase, shop }: Awaited<ReturnType<typeof requireShop>>) {
   const today = seoulDay();
