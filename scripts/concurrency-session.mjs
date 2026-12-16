@@ -10,7 +10,7 @@ const { env, psqlArgs, psql } = localTestDb();
 const versions = psql("select version from supabase_migrations.schema_migrations order by version;");
 assert.ok(
   versions.status === 0 &&
-    versions.stdout.trim() === [2, 4, 5, 6, 7, 8, 9].map((n) => `202611270${n}0000`).concat("20261217010000").join("\n"),
+    versions.stdout.trim() === [2, 4, 5, 6, 7, 8, 9].map((n) => `202611270${n}0000`).concat("20261217010000", "20261217020000").join("\n"),
   "시험 DB 마이그레이션 확인 필요",
 );
 

@@ -456,14 +456,17 @@ describe("DB 오류 변환", () => {
 });
 
 describe("WEB-07 고객 직접 취소", () => {
-  it("이체 신고와 같은 제한을 거쳐 확인 링크 해시만 취소 RPC에 전달한다", async () => {
+  it("취소 전용 제한을 거쳐 확인 링크 해시만 취소 RPC에 전달하고, 설정되지 않은 IP 헤더는 쓰지 않는다", async () => {
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_unit_test_value");
     const data = { ...confirmation, status: "cancelled", cancelBefore: null, cancelResult: "cancelled" };
     database("allowed", { data, error: null });
-    const response = await call("cancel");
+    const response = await call("cancel", {
+      headers: { "x-forwarded-for": "203.0.113.7", "cf-connecting-ip": "203.0.113.7", "x-real-ip": "203.0.113.7" },
+    });
     expect(response.status).toBe(200);
     expect(await json(response)).toEqual(data);
     expect(rpc.mock.calls).toEqual([
-      ["r9_allow_booking", { p_operation: "report", p_slug: null, p_client: null, p_token_hash: hashToken(token) }],
+      ["r9_allow_booking", { p_operation: "cancel", p_slug: null, p_client: null, p_token_hash: hashToken(token) }],
       ["customer_cancel", { p_token_hash: hashToken(token) }],
     ]);
   });

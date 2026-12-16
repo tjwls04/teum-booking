@@ -2,7 +2,7 @@
 
 ## 개발 DB 준비
 
-1. 발표에 사용할 **개발 또는 데모 전용 Supabase 프로젝트**를 확인한다. 새 프로젝트에서는 저장소의 R2, R4~R9 마이그레이션을 파일명 순서대로 적용한다. R8까지 적용된 프로젝트에는 `20261127090000_r9_deploy_hardening.sql`만 적용한다. R9 앱은 새 예약 요청 제한 RPC를 사용하므로 **DB 적용이 앱 배포보다 먼저**다. 고객 직접 취소(S6-2)를 포함한 앱도 같다. `20261217010000_customer_cancel.sql`을 먼저 적용하지 않으면 확인 화면이 모든 활성 예약에 취소 기한이 지났다고 잘못 안내하고 취소 요청은 실패한다.
+1. 발표에 사용할 **개발 또는 데모 전용 Supabase 프로젝트**를 확인한다. 새 프로젝트에서는 저장소의 R2, R4~R9 마이그레이션을 파일명 순서대로 적용한다. R8까지 적용된 프로젝트에는 `20261127090000_r9_deploy_hardening.sql`만 적용한다. R9 앱은 새 예약 요청 제한 RPC를 사용하므로 **DB 적용이 앱 배포보다 먼저**다. 고객 직접 취소(S6-2)를 포함한 앱도 같다. `20261217010000_customer_cancel.sql`을 먼저 적용하지 않으면 확인 화면이 모든 활성 예약에 취소 기한이 지났다고 잘못 안내하고 취소 요청은 실패한다. 이어서 `20261217020000_cancel_quota.sql`도 앱보다 먼저 적용한다. 빠지면 취소 요청이 ‘예약 정보를 찾을 수 없어요’로 거절된다.
 2. SQL Editor를 사용하면 마이그레이션 파일 하나를 하나의 트랜잭션으로 실행한다. R9는 90일을 넘는 기존 샵 설정을 90일로 제한하고 해당 샵의 정책 revision을 올린다. 기존에 생성된 예약은 유지된다. [R9 마이그레이션](../supabase/migrations/20261127090000_r9_deploy_hardening.sql)
 3. 격리된 개발 DB에서 `supabase/verify/`의 R2, R4~R9 검증 SQL을 파일별로 실행한다. 검증 데이터는 롤백된다. R3 인증의 SMTP와 실제 메일 확인은 HTTPS 앱 연결 후에 한다. [R9 검증 SQL](../supabase/verify/r9_deploy_hardening.sql)
 4. SQL Editor에서 직접 적용한 변경은 CLI 이력에 자동 기록되지 않는다. 데모 프로젝트 ref를 확인해 CLI를 연결한 뒤 `supabase migration list`의 Local/Remote와 실제 스키마를 대조한다. 본문이 실제로 적용된 로컬 파일의 버전만 `supabase migration repair <버전> --status applied`로 기록한 뒤 다시 조회한다. R3는 SQL 파일이 없으므로 별도 버전을 만들지 않는다. 이력·스키마 차이가 남으면 `db push` 전에 확인한다. [Supabase CLI 마이그레이션 이력](https://supabase.com/docs/reference/cli/supabase-migration-repair)
@@ -11,7 +11,7 @@
 
 - 승인된 소스 저장소에서 Node Web Service를 만들고 데모 브랜치와 저장소 루트를 선택한다. Node는 `.nvmrc`의 24.22.3을 사용한다. Build Command는 `npm ci && npm run build`, Start Command는 `npm run start -- --hostname 0.0.0.0 --port "$PORT"`다. Health Check Path는 `/api/health`다. 이 경로는 Node 응답 여부를 확인하므로 Auth·DB·푸시 연결은 별도 흐름으로 확인한다. [Render Next.js 배포](https://render.com/docs/deploy-nextjs-app) · [Node 버전 선택](https://render.com/docs/node-version) · [Health Checks](https://render.com/docs/health-checks)
 - 빌드 전에 같은 데모 프로젝트의 `NEXT_PUBLIC_SUPABASE_URL`과 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`를 설정한다. 서버에 `SUPABASE_SECRET_KEY`를 올리고 `BOOKING_APP_ORIGIN`은 브라우저가 사용할 최종 HTTPS origin으로 지정한다. 비밀값은 Render의 환경변수와 승인된 비밀 저장소에서 관리한다. `NEXT_PUBLIC_*` 값이 바뀌면 재빌드한다. [환경변수 예시](../.env.example)
-- Render에서 `BOOKING_TRUSTED_IP_HEADER=CF-Connecting-IP`를 사용한다. 사용자 요청이 보낸 동명의 헤더를 실제 ingress가 덮어쓰는지 데모 URL에서 확인한 다음 고객 링크를 공유한다. 사용자 제공 값을 포함할 수 있는 `X-Forwarded-For` 목록은 이 설정에 사용하지 않는다. 검증된 IP가 없으면 앱은 샵별·전체 제한을 적용한다. [Render의 프록시 헤더 안내](https://render.com/articles/host-pocketbase-on-render)
+- Render에서 `BOOKING_TRUSTED_IP_HEADER=CF-Connecting-IP`를 사용한다. 사용자 요청이 보낸 동명의 헤더를 실제 ingress가 덮어쓰는지 데모 URL에서 확인한 다음 고객 링크를 공유한다. 사용자 제공 값을 포함할 수 있는 `X-Forwarded-For` 목록은 이 설정에 사용하지 않는다. 검증된 IP가 없으면 앱은 샵별·전체 제한과 확인 링크별 제한을 적용한다. [Render의 프록시 헤더 안내](https://render.com/articles/host-pocketbase-on-render)
 - 데모 프로젝트 Auth의 **Site URL**을 HTTPS origin으로 변경한다. 이메일 확인을 활성화하고 SMTP와 신규 가입·재설정 템플릿을 점검한다. `/auth/email-link`의 fragment 템플릿으로 새 메일을 발행한다. 화면 공유·접근 로그·에러 추적에서 콜백 쿼리, 요청 본문, 쿠키, Authorization을 제외한다. [이메일 템플릿](R3_AUTH.md) · [Supabase Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
 - 푸시를 확인할 때 Node 앱에 데모 환경 VAPID 키와 워커 키를 설정한다. Vault에 같은 워커 키와 최종 HTTPS origin을 넣고 R7 만료 Cron과 R8 알림 Cron을 등록한다. 로그에서는 상태 코드와 작업 결과만 조회한다. [R8 운영 안내](R8_NOTIFICATIONS.md)
 

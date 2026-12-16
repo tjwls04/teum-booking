@@ -74,7 +74,7 @@ if (!publishableKey?.startsWith("sb_publishable_") || !secretKey?.startsWith("sb
 }
 
 const migrations = db.psql("select count(*) from supabase_migrations.schema_migrations;");
-if (migrations.status !== 0 || Number(migrations.stdout.trim()) < 8) fail("로컬 DB에 마이그레이션 8개가 적용돼 있지 않습니다.");
+if (migrations.status !== 0 || Number(migrations.stdout.trim()) < 9) fail("로컬 DB에 마이그레이션 9개가 적용돼 있지 않습니다.");
 
 // 테스트 데이터는 이 접두사로만 만들고 이 접두사로만 지운다.
 const runId = randomBytes(4).toString("hex");

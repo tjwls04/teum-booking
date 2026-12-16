@@ -254,5 +254,62 @@ begin
 end;
 $$;
 
+-- Request quotas. A null client is a deployment without a trusted IP header.
+-- Counters reset each minute, so never start this block at the end of one.
+select pg_sleep(61 - extract(second from clock_timestamp())) where extract(second from clock_timestamp()) > 50;
+select pg_temp.reserve('8',16);
+create function pg_temp.allowed(operation text, token text, client text, attempts integer)
+returns bigint language sql as $$
+  select count(*) filter (where public.r9_allow_booking(operation,null,client,repeat(token,64)) = 'allowed')
+  from generate_series(1,attempts)
+$$;
+do $$
+declare
+  shop constant uuid := 'fa000000-0000-4000-8000-000000000011';
+  links constant text[] := array['a','b','c','d','e','f','9','8'];
+begin
+  -- Unknown links are refused without debiting the shop or allocating a link counter.
+  if public.r9_allow_booking('cancel',null,null,repeat('0',64)) <> 'missing'
+  then raise exception 'Unknown link admitted'; end if;
+  if exists (select from r9_private.shop_quota where shop_id=shop)
+    or exists (select from r5_private.rate_buckets where bucket = 50000 + 4*4096 + (hashtext(repeat('0',64)) & 4095))
+  then raise exception 'Unknown link debited a quota'; end if;
+
+  -- Exhausting reports leaves cancellation and confirmation available.
+  if (select sum(pg_temp.allowed('report',link,null,20)) from unnest(links) link) <> 45
+    or public.r9_allow_booking('report',null,null,repeat('8',64)) <> 'limited'
+    or pg_temp.allowed('cancel','a',null,1) <> 1 or pg_temp.allowed('confirm','a',null,1) <> 1
+  then raise exception 'Reports consumed the cancellation quota'; end if;
+
+  -- One link stops at its own limit. Its rejected attempts do not debit the shop.
+  if pg_temp.allowed('cancel','b',null,100) <> 6 or pg_temp.allowed('confirm','b',null,200) <> 24
+  then raise exception 'One link exceeded its own limit'; end if;
+  if (select used from r9_private.shop_quota where shop_id=shop and operation=4) <> 7
+    or (select used from r9_private.shop_quota where shop_id=shop and operation=2) <> 25
+    or pg_temp.allowed('cancel','c',null,1) <> 1 or pg_temp.allowed('confirm','c',null,1) <> 1
+  then raise exception 'One link blocked other customers'; end if;
+
+  -- A trusted address stays limited across links, before the link and the shop are debited.
+  if pg_temp.allowed('cancel','d',repeat('1',64),3) + pg_temp.allowed('cancel','e',repeat('1',64),3) <> 6
+    or pg_temp.allowed('cancel','f',repeat('1',64),20) <> 0
+  then raise exception 'Client limit bypassed'; end if;
+  if (select used from r9_private.shop_quota where shop_id=shop and operation=4) <> 14
+    or pg_temp.allowed('cancel','f',repeat('2',64),20) <> 6
+  then raise exception 'Rejected client debited the link or shop'; end if;
+  if pg_temp.allowed('cancel','f',repeat('3',64),3) <> 0
+  then raise exception 'Changing address reset the link limit'; end if;
+
+  -- The shop and service-wide limits still apply to many links.
+  if 20 + (select sum(pg_temp.allowed('cancel',link,null,20)) from unnest(links) link) <> 45
+    or pg_temp.allowed('confirm','8',null,1) <> 1
+  then raise exception 'Shop limit for cancellation missing'; end if;
+  delete from r9_private.shop_quota where shop_id=shop;
+  delete from r5_private.rate_buckets where bucket between 50000 and 70479;
+  update r5_private.rate_buckets set used=360 where bucket=19004;
+  if not found or pg_temp.allowed('cancel','a',null,1) <> 0
+  then raise exception 'Service-wide limit for cancellation missing'; end if;
+end;
+$$;
+
 rollback;
 select 'WEB-07 customer cancellation checks passed' as result;

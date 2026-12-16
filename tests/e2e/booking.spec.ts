@@ -492,14 +492,15 @@ test("E2E-16 WEB-07 · 고객 취소 확인, 같은 시간 재예약과 옛 화�
   await expect(owner.locator(`a[href="/dashboard/schedule/${booking.id}"]`, { hasText: "고객 예약 취소" })).toHaveCount(1);
 });
 
-test("E2E-17 WEB-07 · 마감된 확정 예약은 문의 안내, 잘못된 링크와 직접 POST는 변경 없음", async ({ open }, testInfo) => {
+test("E2E-17 WEB-07 · 마감된 확정 예약은 문의 안내, 잘못된 링크·직접 POST는 변경 없음, 반복 요청은 그 링크만 제한", async ({ open }, testInfo) => {
   const shop = await createTenant(`closed${testInfo.workerIndex}`, 5760);
   const page = await open();
   const { customer, token } = await bookAsCustomer(page, shop, { service: shop.free, day: shop.claimDay(), time: "10:00" });
   await expect(page.getByRole("status")).toContainText("사업자에게 문의해 주세요.");
   await expect(page.getByRole("button", { name: "예약 취소하기" })).toHaveCount(0);
-  const cancel = (credential: string) => page.request.post("/api/booking/cancel", {
-    headers: { Authorization: `Bearer ${credential}`, Origin: new URL(page.url()).origin }, data: {},
+  const origin = new URL(page.url()).origin;
+  const cancel = (credential: string, ip = "203.0.113.1") => page.request.post("/api/booking/cancel", {
+    headers: { Authorization: `Bearer ${credential}`, Origin: origin, "X-Forwarded-For": ip, "CF-Connecting-IP": ip }, data: {},
   });
   expect((await cancel("0".repeat(64))).status()).toBe(404);
   const closed = await cancel(token);
@@ -508,4 +509,12 @@ test("E2E-17 WEB-07 · 마감된 확정 예약은 문의 안내, 잘못된 링�
   expect(booking.status).toBe("confirmed");
   expect(await slotsOf(booking.id)).toHaveLength(3);
   expect(await eventTypes(booking.id)).toEqual(["created"]);
+
+  // No trusted IP header here. At most 6 a minute pass, so 20 cannot all pass even across a minute change.
+  const other = await bookAsCustomer(await open(), shop, { service: shop.free, day: shop.claimDay(), time: "10:00" });
+  const burst = await Promise.all(Array.from({ length: 20 }, (_, i) => cancel(token, `203.0.113.${i + 1}`)));
+  const statuses = burst.map((response) => response.status());
+  expect(statuses.filter((status) => status === 429).length, "위조한 IP로 우회되지 않음").toBeGreaterThanOrEqual(8);
+  expect(statuses.every((status) => status === 200 || status === 429)).toBe(true);
+  expect((await cancel(other.token)).status(), "다른 고객의 취소 요청은 허용").toBe(200);
 });

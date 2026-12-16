@@ -94,8 +94,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/book
     const db = bookingClient();
     const tokenHash = token ? hashToken(token) : null;
     const admission = await db.rpc("r9_allow_booking", {
-      // Both confirmation-link writes share R9's stricter report quota.
-      p_operation: operation === "cancel" ? "report" : operation, p_slug: isConfirm ? null : slug,
+      p_operation: operation, p_slug: isConfirm ? null : slug,
       p_client: clientBucket(request), p_token_hash: tokenHash,
     });
     if (admission.error) return fail("unavailable", 503);
