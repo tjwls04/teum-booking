@@ -844,3 +844,8 @@ Codex가 작성한 S7-1 중요 문제 후속 수정(커밋 `538b7f4`)을 Claude 
 | `npm run typecheck`, `npm run lint`, `git diff --check` | 통과 |
 
 첫 E2E-31 실행은 테스트가 영업시간에 없는 12:00을 골라 실패했고(제품 문제 아님) 10:00으로 고쳤다. 실기기·Safari·스크린리더, 실제 송금, 운영 DB는 미검증이다. main 병합·운영 DB 변경·배포는 하지 않았다. 비공개 `../teum-knowledge`에는 계좌 변경 식별자 결정과 이 검토 결과를 후속 반영할 수 있다.
+
+### S7-2 GitHub Actions 실행 결과
+
+- `ci/validation`에 푸시한 `9e22ebe`(S7-1 수정 `538b7f4`, 독립 검토 포함)의 `app` 41초, `database` 135초, `e2e` 155초가 모두 성공했다. 실패 시에만 실행되는 진단 단계 2개는 건너뛰었다. [GitHub Actions 실행 49909587865](https://github.com/tjwls04/teum-booking/actions/runs/49909587865)
+- 검토 후 로컬 Supabase 스택은 `npm run db:stop`으로 종료했다. main 병합·운영 DB 변경·배포는 하지 않았다.
