@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./support/fixtures";
-import { bookingById, eventTypes, slotsOf } from "./support/tenant";
+import { bookingById, bookingsOf, eventTypes, slotsOf } from "./support/tenant";
 import {
   bookAsCustomer, bookingOf, expectNoHorizontalOverflow, fakeCustomer, fillCustomer, openBooking, pickSlot, slotRun, submitButton,
 } from "./support/ui";
@@ -174,4 +174,64 @@ test("E2E-24 · 모바일 예약금 상세에서 설정 예약금·실제 입금
   await expectMobileLayout(owner);
   expect(await bookingById(booking.id)).toMatchObject({ status: "cancelled", deposit_status: "verified", money_followup_status: "resolved_recorded" });
   expect(await slotsOf(booking.id)).toEqual([]);
+});
+
+test("E2E-31 · 모바일 예약 화면의 계좌 변경 재동의 안내와 체크박스 (WEB-06)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const customer = fakeCustomer();
+  const page = await open();
+  await openBooking(page, tenantA);
+  await pickSlot(page, { service: tenantA.paid, day, time: "10:00" });
+  await fillCustomer(page, customer);
+  const consent = page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ });
+  await consent.check();
+
+  const owner = await open(tenantA.cookies);
+  await owner.goto("/dashboard/policy");
+  const holder = owner.getByLabel("예금주", { exact: true });
+  const priorHolder = await holder.inputValue();
+  const save = owner.getByRole("button", { name: "예약 정책 저장" });
+  await holder.fill("E2E 모바일 예금주");
+  await save.click();
+  await expect(owner.getByText("저장했어요.")).toBeVisible();
+
+  try {
+    const submit = submitButton(page, tenantA.paid);
+    await submit.tap();
+    await expect(page.getByRole("alert").filter({ hasText: "시술 또는 예약 조건이 변경됐어요." })).toBeVisible();
+    const notice = page.getByRole("status").filter({ hasText: "예약금 입금 계좌가 바뀌었어요." });
+    await notice.scrollIntoViewIfNeeded();
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(consent).not.toBeChecked();
+    await expectMobileLayout(page);
+    await expect(page.getByLabel("이름", { exact: true })).toHaveValue(customer.name);
+    await expectTappable(consent);
+    await consent.tap();
+    await expect(consent).toBeChecked();
+    expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === customer.name)).toHaveLength(0);
+  } finally {
+    await owner.goto("/dashboard/policy");
+    await holder.fill(priorHolder);
+    await save.click();
+    await expect(owner.getByText("저장했어요.")).toBeVisible();
+  }
+});
+
+test("E2E-32 · 모바일 수동 예약의 시술별 금액과 등록 예정 상태 (WEB-S7)", async ({ open, tenantA }) => {
+  const owner = await open(tenantA.cookies);
+  await owner.goto("/dashboard/schedule/new");
+  await expectMobileLayout(owner);
+  const service = owner.getByRole("combobox", { name: "시술", exact: true });
+  const summary = owner.getByRole("status");
+  for (const [name, total, deposit, status] of [
+    [tenantA.paid.name, "30,000원", "5,000원", "입금 대기"],
+    [tenantA.free.name, "30,000원", "0원", "확정"],
+  ] as const) {
+    await service.selectOption({ label: name });
+    await expect(summary.getByText(status, { exact: true })).toBeVisible();
+    await expect(summary.getByText(total, { exact: true })).toBeVisible();
+    await expect(summary.getByText(deposit, { exact: true })).toBeVisible();
+    await expect(summary).toBeInViewport();
+    await expectMobileLayout(owner);
+  }
 });
