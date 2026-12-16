@@ -74,6 +74,14 @@ jobs:
         run: npm run test:db
       - name: PostgreSQL concurrency
         run: npm run test:db:concurrency
+      - name: Diagnose DB test failure
+        # Re-runs the read-only SQL regression (every file rolls back) and publishes its
+        # non-secret output plus port bindings as an annotation, readable without log access.
+        if: failure()
+        run: |
+          ports=$(docker inspect --format '{{json (index .NetworkSettings.Ports "5432/tcp")}}' supabase_db_teum-booking-local-test 2>&1 || true)
+          out=$(npm run test:db 2>&1 || true)
+          echo "::error title=db-diagnostics::ports=$ports | $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-1800)"
       - name: List DB and Docker variable names on failure
         # Names only, never values. Explains a refusal from the DB scripts' environment check.
         if: failure()
