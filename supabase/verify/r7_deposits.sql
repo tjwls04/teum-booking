@@ -59,6 +59,7 @@ declare
   manual_id uuid;
   cancelled_id uuid;
   mismatch_id uuid;
+  overpaid_id uuid;
   request_id uuid := gen_random_uuid();
   refund_key uuid := gen_random_uuid();
   detail jsonb;
@@ -106,6 +107,20 @@ begin
     or public.r7_deposits(a,'review',1)#>>'{counts,review}' <> '1'
   then raise exception 'Mismatched transfer was approved, duplicated, or omitted from review'; end if;
 
+  -- PAY-09: excess transfers are evidence while the booking is still awaiting a deposit.
+  overpaid_id := public.r6_manual(a,svc,1,1,anchor+interval '13h','Fixture overpaid','01000000000','phone',gen_random_uuid());
+  if public.r7_record(a,overpaid_id,1,'confirm',6500,null,true,gen_random_uuid()) is distinct from 'r7_reason'
+    or public.r7_record(a,overpaid_id,1,'confirm',6500,'Excess transfer',true,gen_random_uuid()) is distinct from 'deposit_discrepancy'
+    or public.r7_record(a,overpaid_id,2,'confirm',6500,'Excess transfer',true,gen_random_uuid()) is distinct from 'r7_duplicate'
+  then raise exception 'PAY-09 excess transfer reason, record, or duplicate check failed'; end if;
+  detail := public.r7_deposit_detail(a,overpaid_id);
+  if not exists (select from public.bookings where id = overpaid_id and status = 'pending_deposit'
+        and deposit_status = 'awaiting_transfer' and deposit_krw = 5000 and deposit_verified_at is null)
+    or (select count(*) from public.occupied_slots where booking_id = overpaid_id) <> 3
+    or (select array_agg(event->>'amount_krw') from jsonb_array_elements(detail->'events') event
+        where event->>'type' = 'deposit_discrepancy') is distinct from array['6500']
+  then raise exception 'PAY-09 excess transfer changed the booking or lost its evidence'; end if;
+
   perform public.r6_manual(a,svc,1,1,anchor+interval '15h','Fixture cron','01000000000','phone',gen_random_uuid());
   perform public.r6_manual(a,svc,1,1,anchor+interval '17h','Fixture overdue','01000000000','phone',gen_random_uuid());
 
@@ -132,20 +147,28 @@ reset role;
 -- Advance only the fixture deadlines.
 update public.bookings set deposit_due_at = now() - interval '1 minute', created_at = now() - interval '1 hour'
 where shop_id = 'f7000000-0000-4000-8000-000000000011' and customer_name in
-  ('Fixture reported','Fixture cron','Fixture mismatch','Fixture overdue');
+  ('Fixture reported','Fixture cron','Fixture mismatch','Fixture overpaid','Fixture overdue');
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"f7000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}',true);
 do $$
 declare
   a constant uuid := 'f7000000-0000-4000-8000-000000000011';
+  svc constant uuid := 'f7000000-0000-4000-8000-000000000021';
+  owner_id constant uuid := 'f7000000-0000-4000-8000-000000000001';
   overdue uuid;
-  late uuid;
   reported uuid;
+  closed record;
+  v integer;
+  replacement uuid;
+  replacement_slots timestamptz[];
+  earlier_events jsonb;
+  receipt_key uuid;
+  refund_key uuid;
+  refund_amount integer;
   detail jsonb;
 begin
   select id into overdue from public.bookings where shop_id = a and customer_name = 'Fixture overdue';
-  select id into late from public.bookings where shop_id = a and customer_name = 'Fixture cancelled';
   select id into reported from public.bookings where shop_id = a and customer_name = 'Fixture reported';
   if public.r7_record(a,overdue,2,'confirm',5000,null,true,gen_random_uuid()) <> 'r7_stale' then
     raise exception 'Overdue unreported booking did not expire before approval';
@@ -154,13 +177,57 @@ begin
   if public.r7_record(a,reported,3,'confirm',5000,null,true,gen_random_uuid()) <> 'deposit_verified' then
     raise exception 'Reported booking lost its approval eligibility';
   end if;
-  if public.r7_record(a,late,3,'receipt',6500,'Old revision',true,gen_random_uuid()) <> 'r7_stale'
-    or public.r7_record(a,late,4,'receipt',6500,'Late transfer',true,gen_random_uuid()) <> 'deposit_verified_after_close'
-  then raise exception 'Late receipt or revision validation failed'; end if;
-  detail := public.r7_deposit_detail(a,late);
-  if detail->>'status' <> 'cancelled' or detail->>'deposit_status' <> 'verified'
-    or detail->>'refundable_krw' <> '6500' or exists (select from public.occupied_slots where booking_id = late)
-  then raise exception 'Late receipt reopened a cancelled booking or lost actual amount'; end if;
+  for closed in select id, starts_at, status, money_followup_status, deposit_status, customer_name from public.bookings
+    where shop_id = a and customer_name in ('Fixture cancelled','Fixture overpaid')
+  loop
+    if closed.status <> (case when closed.customer_name = 'Fixture cancelled' then 'cancelled' else 'expired' end)
+      or closed.money_followup_status <> 'review_needed' or closed.deposit_status = 'verified'
+    then raise exception 'PAY-10 fixture did not retain closed status and need for review'; end if;
+    replacement := public.r6_manual(a,svc,1,1,closed.starts_at,'Fixture replacement','01000000000','phone',gen_random_uuid());
+    select array_agg(slot_start order by slot_start) into replacement_slots from public.occupied_slots where booking_id = replacement;
+    detail := public.r7_deposit_detail(a,closed.id);
+    v := (detail->>'revision')::integer;
+    earlier_events := detail->'events';
+
+    -- PAY-10: an actual receipt on a closed booking never confirms it or reclaims the time.
+    receipt_key := gen_random_uuid();
+    if public.r7_record(a,closed.id,v,'confirm',5000,null,true,gen_random_uuid()) is distinct from 'r7_state'
+      or public.r7_record(a,closed.id,v - 1,'receipt',6500,'Old revision',true,gen_random_uuid()) is distinct from 'r7_stale'
+      or public.r7_record(a,closed.id,v,'receipt',6500,'Late transfer',true,receipt_key) is distinct from 'deposit_verified_after_close'
+      or public.r7_record(a,closed.id,v,'receipt',6500,'Late transfer',true,receipt_key) is distinct from 'deposit_verified_after_close'
+    then raise exception 'PAY-10 closed receipt approval, revision, or replay failed'; end if;
+    detail := public.r7_deposit_detail(a,closed.id);
+    if detail->>'status' is distinct from closed.status or detail->>'deposit_status' is distinct from 'verified'
+      or detail->>'money_followup_status' is distinct from 'review_needed' or detail->>'deposit_krw' is distinct from '5000'
+      or detail->>'refundable_krw' is distinct from '6500'
+      or (detail->'events' @> earlier_events) is distinct from true
+      or (detail->'events' @> '[{"type":"deposit_verified_after_close","amount_krw":6500,"reason":"Late transfer"}]'::jsonb) is distinct from true
+      or (select count(*) from public.booking_events where booking_id = closed.id and event_type = 'deposit_verified_after_close') <> 1
+      or not exists (select from public.bookings b join public.booking_events e on e.booking_id = b.id
+        where b.id = closed.id and b.starts_at = closed.starts_at and b.deposit_verified_by = owner_id
+          and b.deposit_verified_at is not null and e.event_type = 'deposit_verified_after_close' and e.actor_user_id = owner_id)
+    then raise exception 'PAY-10 closed receipt lost status, amount, or audit'; end if;
+    earlier_events := detail->'events';
+
+    -- PAY-11: cap derives from verified receipts. On one booking use the full receipt, above the configured deposit.
+    refund_amount := case when closed.status = 'expired' then 6500 else 1500 end;
+    refund_key := gen_random_uuid();
+    if public.r7_record(a,closed.id,v + 1,'refund',6501,'Above receipt',true,gen_random_uuid()) is distinct from 'r7_amount'
+      or public.r7_record(a,closed.id,v + 1,'refund',refund_amount,'Manual refund fixture',true,refund_key) is distinct from 'manual_refund_recorded'
+      or public.r7_record(a,closed.id,v + 1,'refund',refund_amount,'Manual refund fixture',true,refund_key) is distinct from 'manual_refund_recorded'
+      or public.r7_record(a,closed.id,v + 2,'refund',1,'Already resolved',true,gen_random_uuid()) is distinct from 'r7_state'
+    then raise exception 'PAY-11 refund cap, record, or replay failed'; end if;
+    detail := public.r7_deposit_detail(a,closed.id);
+    if detail->>'status' is distinct from closed.status or detail->>'deposit_status' is distinct from 'verified'
+      or detail->>'money_followup_status' is distinct from 'resolved_recorded'
+      or (detail->>'refundable_krw')::integer is distinct from 6500 - refund_amount
+      or (select count(*) from public.booking_events where booking_id = closed.id and event_type = 'manual_refund_recorded') <> 1
+      or (detail->'events' @> earlier_events) is distinct from true
+      or exists (select from public.occupied_slots where booking_id = closed.id)
+      or cardinality(replacement_slots) is distinct from 3
+      or (select array_agg(slot_start order by slot_start) from public.occupied_slots where booking_id = replacement) is distinct from replacement_slots
+    then raise exception 'PAY-10 or PAY-11 changed occupancy, previous events, or follow-up result'; end if;
+  end loop;
 end;
 $$;
 reset role;

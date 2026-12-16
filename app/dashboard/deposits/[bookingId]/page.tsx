@@ -66,7 +66,10 @@ export default async function DepositDetails({ params, searchParams }: PageProps
   const review = booking.money_followup_status === "review_needed";
   const delayed = pending && booking.deposit_status === "reported" && booking.deposit_due_at
     && Date.parse(booking.deposit_due_at) <= Date.now();
-  const changedAmount = pending && booking.events.some((item) => item.type === "deposit_discrepancy");
+  const verified = booking.deposit_status === "verified";
+  const actualAmount = booking.events.find(({ type }) => verified
+    ? type === "deposit_verified" || type === "deposit_verified_after_close"
+    : type === "deposit_discrepancy")?.amount_krw;
   const actions: (keyof typeof operations)[] = [];
   if (pending) actions.push("confirm");
   if (closed && booking.deposit_status !== "verified") actions.push("receipt");
@@ -88,14 +91,20 @@ export default async function DepositDetails({ params, searchParams }: PageProps
         <div><dt>방문</dt><dd>{seoulDateTime(booking.starts_at)}</dd></div>
         <div><dt>예약 상태</dt><dd>{statusLabels[booking.status]}</dd></div>
         <div><dt>입금 상태</dt><dd>{depositLabels[booking.deposit_status]}</dd></div>
-        <div><dt>예약금</dt><dd>{won(booking.deposit_krw)}</dd></div>
+        <div><dt>설정 예약금</dt><dd>{won(booking.deposit_krw)}</dd></div>
+        {actualAmount != null && (
+          <div><dt>실제 입금액</dt><dd>{won(actualAmount)}{!verified && " · 차이 기록"}</dd></div>
+        )}
+        {actualAmount != null && actualAmount > booking.deposit_krw && (
+          <div><dt>과입금 차액</dt><dd>{won(actualAmount - booking.deposit_krw)}</dd></div>
+        )}
         {booking.deposit_due_at && <div><dt>신고 기한</dt><dd>{seoulDateTime(booking.deposit_due_at)}</dd></div>}
         {review && <div><dt>금전 후속</dt><dd>확인 필요</dd></div>}
         {booking.money_followup_status === "resolved_recorded" && <div><dt>금전 후속</dt><dd>처리 기록됨</dd></div>}
         {closed && <div><dt>확인액 − 기록한 환불액</dt><dd>{won(booking.refundable_krw)}</dd></div>}
       </dl>
       {delayed && <p className="auth-notice mb-4">입금 확인이 지연되고 있어요. 신고된 방문 시간은 유지됩니다.</p>}
-      {changedAmount && <p className="auth-notice mb-4">예약금과 다른 입금액이 기록됐어요. 실제 금액을 다시 확인해 주세요.</p>}
+      {pending && actualAmount != null && <p className="auth-notice mb-4">예약금과 다른 입금액이 기록됐어요. 실제 금액을 다시 확인해 주세요.</p>}
       {closed && <p className="mb-4 text-sm text-muted">금전 처리 기록을 추가해도 예약 상태와 방문 시간은 유지됩니다.</p>}
       {closed && review && booking.refundable_krw > 0 && (
         <p className="auth-notice mb-4">환불 기록은 한 번 저장하면 금전 처리가 종료돼요. 나눠 환불했다면 모두 처리한 뒤 합계를 한 번에 기록해 주세요.</p>
