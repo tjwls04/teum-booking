@@ -118,13 +118,14 @@ PAY-08·PAY-12의 양방향 경합, RACE-08 설정 변경 경합, DATA-02 추가
 |---|---|---|
 | `main` push 또는 pull request(fork 포함) | 워크플로 실행 | secret 없이 `app`과 `database`가 병렬 실행. 토큰 권한은 `contents: read` |
 | 기존 잠금 파일과 `.nvmrc`의 Node | `app` 작업 | `npm ci` → typecheck → lint → `test:unit:tz` → 가짜 공개 설정으로 build. 한 단계라도 실패하면 작업 실패 |
-| 빈 러너와 루프백으로 게시한 Docker | `database` 작업 | `db:start` → `test:db` → `test:db:concurrency`. 실패하면 작업 실패 |
+| 빈 러너와 루프백 바인딩으로 미리 만든 Supabase 네트워크 | `database` 작업 | `db:start` → `test:db` → `test:db:concurrency`. 실패하면 작업 실패 |
 | 앞 단계의 성공·실패 | 마지막 단계 | `db:stop` 실행 후 프로젝트 컨테이너 잔존 0 확인. 남으면 실패 |
 | DB·Docker 연결 환경변수 | 어느 DB 스크립트든 실행 | 스크립트가 거부. 실패 시 변수 이름만 출력 |
 
 2026-12-16 로컬 확인(macOS, Docker Desktop 29.10.1)
 - 확인됨: YAML 구문과 구조(Ruby로 파싱), 데몬 설정 병합 로직(기존 내용이 있거나 없는 경우), 깨끗한 클론에서 `app`의 모든 명령(단위 719건 ×2 TZ), 같은 명령 순서의 `database`(SQL 7개, 동시성 40건, 종료 후 잔존 컨테이너 0). 공개 설정 없는 빌드는 `/dashboard` 사전 렌더링에서 실패해 가짜 설정이 필요함을 다시 확인했다.
-- **미검증(실제 GitHub 러너 필요)**: 워크플로가 GitHub에서 파싱·실행되는지(actionlint 미사용), Action SHA와 `node-version-file`·`cache` 동작, 러너의 npm이 11.19.1인지(워크플로는 버전을 출력만 하고 강제하지 않는다), `npm ci`와 Supabase CLI 이미지 내려받기, Docker 데몬 `ip` 설정 후 게시 주소가 루프백만 되는지와 `local-test-db.mjs`의 포트 검사 통과, 러너에 `PG*`·`DOCKER_*` 변수가 없는지, 동시성 테스트의 시간 여유(4초 기한·8초 대기)와 "허용된 내부 연결" 검사가 느린 러너에서 안정적인지, 팀 저장소의 Actions 설정과 필수 검사 지정.
+- **GitHub 러너 실행(`ci/validation` 브랜치 push, 2026-12-16)**: 첫 실행에서 `app`은 통과, `database`는 포트 검사가 `0.0.0.0`·`::` 바인딩을 거부해 실패했다. Docker 데몬 `ip` 설정은 사용자 정의 네트워크에 적용되지 않았다. Supabase CLI가 재사용하는 네트워크를 `host_binding_ipv4=127.0.0.1`로 미리 만들도록 바꾼 실행에서 두 작업 모두 모든 step이 성공했고 종료 후 잔존 컨테이너 검사도 통과했다. 스크립트·테스트 조건은 바꾸지 않았다.
+- **미검증**: pull request 이벤트와 fork PR 실행, 러너 로그 원문(인증 없이 읽을 수 없어 step 결론과 실패 annotation으로 판단), 러너의 npm 버전(워크플로는 출력만 하고 강제하지 않는다), 반복 실행의 안정성(성공 1회)과 느린 러너의 시간 여유, 필수 상태 검사 지정.
 - 한계: 분기 보호나 필수 상태 검사는 저장소 설정이며 이 변경 범위 밖이다.
 
 ## 공통 데이터와 판정 절차

@@ -69,8 +69,8 @@ npm run db:stop
 - **app**: `npm ci`(기존 잠금 파일) → `typecheck` → `lint` → `test:unit:tz` → `build`. [`.nvmrc`](.nvmrc)의 Node를 쓰고 npm은 그 Node에 포함된 버전을 사용합니다. 빌드에는 가짜 공개 설정(루프백 URL과 `sb_publishable_ci_placeholder_…`)만 이 단계에 넣습니다. 실제 키와 운영 환경변수는 쓰지 않습니다.
 - **database**: 러너에서 새 로컬 Supabase 스택을 시작해 `test:db`와 `test:db:concurrency`를 차례로 실행하고, 성공·실패와 관계없이 `db:stop` 후 프로젝트 컨테이너 잔존 여부를 확인합니다. DB 스크립트는 `SUPABASE_*`, `PG*`, `DOCKER_*` 등 연결 환경변수가 있으면 거부하므로 이 작업에는 어떤 환경변수도 설정하지 않습니다.
 - 토큰 권한은 `contents: read`뿐이고 워크플로에서 secret을 참조하지 않습니다. fork의 pull request도 같은 검사를 비밀값 없이 실행합니다. Action 두 개는 커밋 SHA로 고정했습니다.
-- DB 스크립트는 DB 포트가 루프백에만 게시돼야 실행됩니다. Docker Engine(Linux)은 기본이 `0.0.0.0`이므로 database 작업이 Docker 데몬의 기본 게시 주소를 `127.0.0.1`로 설정한 뒤 시작합니다. 스크립트의 검사는 완화하지 않았습니다.
-- 워크플로 문법 검사와 같은 명령의 macOS 실행은 마쳤습니다. 실제 GitHub 러너 실행은 아직 확인하지 않았습니다. [범위와 미검증 사항](docs/TEST_PLAN.md#s5-8-github-actions-ci)
+- DB 스크립트는 DB 포트가 루프백에만 게시돼야 실행됩니다. Docker Engine(Linux)은 기본이 `0.0.0.0`이므로 database 작업이 Supabase CLI가 재사용하는 Docker 네트워크를 호스트 바인딩 `127.0.0.1`로 미리 만든 뒤 시작합니다. 스크립트의 검사는 완화하지 않았습니다.
+- 같은 명령의 macOS 실행과 GitHub 호스트 러너(`ubuntu-24.04`)의 `ci/validation` 브랜치 실행에서 두 작업이 통과했습니다. 아래 범위의 미검증 항목은 남아 있습니다. [범위와 미검증 사항](docs/TEST_PLAN.md#s5-8-github-actions-ci)
 
 ## 이전 프로토타입을 이미 받았다면
 

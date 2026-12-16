@@ -528,3 +528,10 @@ AGENTS.md에 스킬 사용 시점과 우선순위를 두 줄로 추가했고, AI
 - 실제 실행(Node 24.22.3, npm 11.19.1, macOS): Ruby YAML 파싱 통과(작업 2개, 권한 `contents: read`). 깨끗한 클론(실제 `.env.local` 없음)에서 `npm ci`, `typecheck`, `lint`(149개 파일), `test:unit:tz` 18개 파일 719건씩 UTC·Asia/Seoul 통과. 가짜 공개 설정으로 `build` 통과. 같은 클론에서 설정 없이 빌드하면 `/dashboard` 사전 렌더링이 실패해 설정이 필요함을 확인했다. 시작 전 컨테이너 0개. 같은 클론에서 `db:start` → `test:db` SQL 7개 통과 → `test:db:concurrency` 40건 통과(실패·건너뜀·취소 0) → `db:stop` 후 프로젝트 컨테이너 0개. `db:reset`, 원격 접속, push, 배포는 없었다.
 - **미검증**: 실제 GitHub 러너 실행 전부. 구체적으로 워크플로의 GitHub 측 파싱(actionlint 없음), Action SHA·`node-version-file`·`cache` 동작, 러너의 npm 버전, `daemon.json`의 `ip` 설정으로 게시 주소가 루프백만 되어 포트 검사를 통과하는지, 러너의 `PG*`·`DOCKER_*` 변수 유무, 느린 러너에서 동시성 테스트의 시간 여유와 내부 연결 검사, Supabase 이미지 내려받기 시간·실패. 첫 실행에서 `database`가 실패하면 먼저 데몬 설정과 포트 검사 단계를 본다. 필수 상태 검사 지정은 저장소 설정이며 하지 않았다.
 - 사용자가 확인할 행동: 승인 후 push하고 첫 Actions 실행 결과를 알려 달라. 실패하면 조건을 완화하지 않고 로그의 단계부터 원인을 확인한다. Knowledge Base 갱신 필요: "Linux Docker는 기본 게시가 0.0.0.0이라 로컬 DB 포트 검사를 데몬 설정으로 맞춘다"는 결정.
+
+## 2026-12-16 · S5-8B 실제 GitHub Actions 실행 검증
+
+- 원격 반영 범위(커밋 11개, 파일 83개)를 점검했다. 실제 비밀값·개인 경로·비공개 Knowledge Base 본문은 없었고, 가짜 시험 값만 있었다. 작성자 이메일은 이미 공개된 `origin/main`에도 있다. 저장소는 public이며 Render 설정은 확인할 수 없었다. PR은 만들지 않았고 `ci/validation`에만 push했다. main 변경·배포·외부 설정 변경은 없었다.
+- push 트리거에 `ci/validation`을 추가해 실행했다. 1회차: `app` 성공, `database`는 SQL 회귀에서 실패. 로그 원문이 403이라 진단 step의 annotation으로 확인했다. 포트가 `0.0.0.0`·`::`였고 `local-test-db.mjs`가 루프백 불일치로 거부했다. 안전장치는 의도대로 작동했다.
+- 2회차: 진단 step 추가만 했고 같은 실패를 재현했다. 3회차: 데몬 설정 step을 Supabase 네트워크 사전 생성으로 교체했다. `app`, `database` 모두 전 step 성공(SQL 회귀, 동시성, 정리·잔존 검사). 로그 숫자(7개, 40건)는 직접 보지 못했고 step 성공 결론으로 판단했다.
+- 미검증: pull request 이벤트·fork PR, 반복 실행 안정성, 러너 npm 버전, 필수 상태 검사. 정정 전 S5-8 항목은 과거 기록으로 남긴다. Knowledge Base 갱신 필요: "Linux Docker 루프백 게시는 데몬 `ip`가 아니라 네트워크 옵션으로 맞춘다".
