@@ -18,7 +18,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "biome lint --error-on-warnings .",
     "test:unit": "vitest run",
-    "test:unit:tz": "TZ=UTC vitest run && TZ=Asia/Seoul vitest run"
+    "test:unit:tz": "TZ=UTC vitest run && TZ=Asia/Seoul vitest run",
+    "test:e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",

@@ -1,0 +1,389 @@
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./support/fixtures";
+import { bookingById, bookingsOf, eventTypes, slotsOf } from "./support/tenant";
+import {
+  bookAsCustomer, bookingOf, confirmationToken, fakeCustomer, fillCustomer, openBooking, pickSlot,
+  seoulMs, slotRun, submitButton,
+} from "./support/ui";
+
+const alertWith = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
+const pendingKey = (slug: string) => `teum-r5-pending:${slug}`;
+
+test("E2E-05 · 고객 예약과 예약 완료 확인 (WEB-01·SEC-02 일부)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const customer = fakeCustomer();
+  const page = await open();
+  const created: string[] = [];
+  const confirmRequests: { url: string; authorization: string | undefined }[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/booking/create")) created.push(request.url());
+    if (request.url().endsWith("/api/booking/confirm")) {
+      confirmRequests.push({ url: request.url(), authorization: request.headers().authorization });
+    }
+  });
+
+  await openBooking(page, tenantA);
+  await pickSlot(page, { service: tenantA.free, day, time: "10:00" });
+
+  // 잘못된 전화번호와 동의 누락은 요청을 보내지 않고 예약도 만들지 않는다.
+  await page.getByLabel("이름", { exact: true }).fill(customer.name);
+  await page.getByLabel("휴대전화 번호", { exact: true }).fill("12345");
+  await page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ }).check();
+  await submitButton(page, tenantA.free).click();
+  await expect(alertWith(page, "이름과 휴대전화 번호를 확인해 주세요.")).toBeVisible();
+  await page.getByLabel("휴대전화 번호", { exact: true }).fill(customer.phone);
+  await page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ }).uncheck();
+  await submitButton(page, tenantA.free).click();
+  expect(await page.locator("form").evaluate((form: HTMLFormElement) => form.checkValidity())).toBe(false);
+  expect(created).toHaveLength(0);
+  expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === customer.name)).toHaveLength(0);
+
+  // 올바른 입력은 예약 확인 화면으로 이동한다.
+  await page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ }).check();
+  await submitButton(page, tenantA.free).click();
+  await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
+  const token = confirmationToken(page);
+  await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
+
+  const [, month, date] = day.split("-").map(Number);
+  const details = page.getByRole("definition");
+  await expect(details.filter({ hasText: tenantA.shopName })).toHaveCount(1);
+  await expect(details.filter({ hasText: tenantA.free.name })).toHaveCount(1);
+  await expect(page.getByText(`${month}월 ${date}일`)).toBeVisible();
+  await expect(page.getByText("10:00", { exact: false })).toBeVisible();
+  await expect(page.getByText("30,000원")).toBeVisible();
+  await expect(page.getByText(`끝 ${customer.phone.slice(-4)}자리`)).toBeVisible();
+  // 전체 전화번호와 계좌·입금 안내는 예약금 없는 확인 화면에 나오지 않는다.
+  await expect(page.getByText(customer.phone)).toHaveCount(0);
+  await expect(page.getByText("입금 안내")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "예약 링크 복사" })).toBeVisible();
+
+  // 토큰은 주소 fragment에만 있고 조회 요청은 Authorization 헤더로 보낸다. 완료된 진행 기록은 지운다.
+  expect(page.url().split("#")[0]).not.toContain(token);
+  expect(confirmRequests.length).toBeGreaterThan(0);
+  for (const request of confirmRequests) {
+    expect(request.url).not.toContain(token);
+    expect(request.authorization).toBe(`Bearer ${token}`);
+  }
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), pendingKey(tenantA.slug))).toBeNull();
+
+  // 새로고침해도 서버 상태로 같은 결과를 확인한다.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
+  expect(created).toHaveLength(1);
+});
+
+test("E2E-06 · 예약금 없는 예약의 자동 확정 (WEB-04 일부)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const page = await open();
+  const { customer, confirmationUrl } = await bookAsCustomer(page, tenantA, { service: tenantA.free, day, time: "10:00" });
+
+  // 사업자 승인 없이 서버가 확정하고, 15분 슬롯 3개(30분+준비 15분)를 점유한다.
+  const booking = await bookingOf(tenantA, customer.name);
+  expect(booking).toMatchObject({ status: "confirmed", deposit_status: "not_required", money_followup_status: "none", source: "online" });
+  expect(booking.deposit_due_at).toBeNull();
+  expect(Date.parse(booking.starts_at)).toBe(seoulMs(day, "10:00"));
+  expect(await slotsOf(booking.id)).toEqual(slotRun(day, "10:00", 3));
+  expect(await eventTypes(booking.id)).toContain("created");
+
+  // 사업자 일정과 상세에도 확정으로 보인다.
+  const owner = await open(tenantA.cookies);
+  await owner.goto(`/dashboard/schedule?date=${day}`);
+  const row = owner.getByRole("listitem").filter({ hasText: customer.name });
+  await expect(row).toContainText(tenantA.free.name);
+  await expect(row).toContainText("확정");
+  await owner.getByRole("link", { name: new RegExp(customer.name) }).click();
+  await expect(owner).toHaveURL(new RegExp(`/dashboard/schedule/${booking.id}$`));
+  await expect(owner.getByRole("heading", { level: 1, name: "예약 상세" })).toBeVisible();
+  await expect(owner.getByText("0원 · 없음")).toBeVisible();
+  await expect(owner.getByText("예약금 기한")).toHaveCount(0);
+
+  // 고객 확인 링크는 계속 확정을 보여준다.
+  await page.goto(confirmationUrl);
+  await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
+});
+
+test("E2E-07 · 예약금 신고와 사업자 승인 (PAY-02·PAY-03 일부)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const page = await open();
+  const { customer, confirmationUrl } = await bookAsCustomer(page, tenantA, { service: tenantA.paid, day, time: "15:00" });
+
+  // 예약금이 있으면 확정하지 않고 입금 안내와 함께 시간을 확보한다.
+  await expect(page.getByRole("heading", { level: 1, name: "예약금 입금 대기" })).toBeVisible();
+  await expect(page.getByText("E2E은행 000-000-000000")).toBeVisible();
+  await expect(page.getByText("E2E 예금주")).toBeVisible();
+  await expect(page.getByText("5,000원")).toBeVisible();
+  const booking = await bookingOf(tenantA, customer.name);
+  expect(booking).toMatchObject({ status: "pending_deposit", deposit_status: "awaiting_transfer" });
+  expect(booking.deposit_due_at).not.toBeNull();
+  expect(await slotsOf(booking.id)).toEqual(slotRun(day, "15:00", 3));
+
+  // 고객의 이체 신고는 입금 확인이 아니다. 확정되지 않고 시간은 유지된다.
+  await page.getByRole("button", { name: "이체 사실 알리기" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "사업자 입금 확인 대기" })).toBeVisible();
+  await expect(page.getByText("이체 신고가 접수됐어요.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "이체 사실 알리기" })).toHaveCount(0);
+  expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "reported" });
+  expect(await eventTypes(booking.id)).toContain("deposit_reported");
+  expect(await slotsOf(booking.id)).toEqual(slotRun(day, "15:00", 3));
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "사업자 입금 확인 대기" })).toBeVisible();
+
+  // 사업자는 신고된 건을 찾아 은행 확인 뒤 명시적으로 승인한다.
+  const owner = await open(tenantA.cookies);
+  await owner.goto("/dashboard/deposits?tab=reported");
+  await owner.getByRole("link", { name: new RegExp(customer.name) }).click();
+  await expect(owner).toHaveURL(new RegExp(`/dashboard/deposits/${booking.id}$`));
+  await expect(owner.getByText("이체 신고됨")).toBeVisible();
+  const approve = owner.locator("details").filter({ has: owner.locator("summary", { hasText: "입금 확인" }) });
+  await approve.locator("summary").click();
+  await expect(approve.getByLabel("실제 입금액 (원)")).toHaveValue("5000");
+  await approve.getByRole("checkbox", { name: /은행 입금 내역을 직접 확인했습니다/ }).check();
+  await approve.getByRole("button", { name: "입금 확인 저장" }).click();
+  await expect(owner.getByText("저장했어요.")).toBeVisible();
+  await expect(owner.getByText("사업자 입금 확인 · 예약 확정")).toBeVisible();
+
+  const approved = await bookingById(booking.id);
+  expect(approved).toMatchObject({ status: "confirmed", deposit_status: "verified" });
+  expect(await eventTypes(booking.id)).toContain("deposit_verified");
+  expect(await slotsOf(booking.id)).toEqual(slotRun(day, "15:00", 3));
+
+  // 같은 확인 링크가 확정으로 바뀐다. 같은 주소의 hash 이동은 재조회하지 않으므로 새로고침한다.
+  expect(page.url()).toBe(confirmationUrl);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
+  await expect(page.getByText("입금 안내")).toHaveCount(0);
+});
+
+test("E2E-08 · 사업자 예약 변경과 취소 (OWN-02·OWN-04 일부)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const page = await open();
+  const { customer } = await bookAsCustomer(page, tenantA, { service: tenantA.free, day, time: "10:00" });
+  const booking = await bookingOf(tenantA, customer.name);
+
+  const owner = await open(tenantA.cookies);
+  await owner.goto(`/dashboard/schedule/${booking.id}`);
+
+  // 시간 변경: 새 시간만 점유하고 이전 시간은 풀린다. 예약은 같은 건이며 이력이 남는다.
+  const move = owner.locator("details").filter({ has: owner.locator("summary", { hasText: "시간 변경" }) });
+  await move.locator("summary").click();
+  await move.getByLabel("새 시작 (서울 시간)").fill(`${day}T14:00`);
+  await move.getByRole("button", { name: "시간 변경", exact: true }).click();
+  await expect(owner.getByText("저장했어요.")).toBeVisible();
+
+  const moved = await bookingById(booking.id);
+  expect(moved.status).toBe("confirmed");
+  expect(moved.revision).toBe(booking.revision + 1);
+  expect(Date.parse(moved.starts_at)).toBe(seoulMs(day, "14:00"));
+  expect(await slotsOf(booking.id)).toEqual(slotRun(day, "14:00", 3));
+  expect(await eventTypes(booking.id)).toEqual(["created", "rescheduled"]);
+  await page.reload();
+  await expect(page.getByText("2:00")).toBeVisible();
+
+  // 취소: 사유가 필요하고, 취소 뒤 점유는 0이며 고객 링크는 취소를 보여준다.
+  await owner.reload();
+  const cancel = owner.locator("details").filter({ has: owner.locator("summary", { hasText: "예약 취소" }) });
+  await cancel.locator("summary").click();
+  await cancel.getByLabel("취소 사유").fill("E2E 사업자 사정");
+  await cancel.getByRole("button", { name: "예약 취소", exact: true }).click();
+  await expect(owner.getByText("저장했어요.")).toBeVisible();
+  await expect(owner.getByText("E2E 사업자 사정")).toBeVisible();
+
+  const cancelled = await bookingById(booking.id);
+  expect(cancelled.status).toBe("cancelled");
+  expect(cancelled.revision).toBe(moved.revision + 1);
+  expect(await slotsOf(booking.id)).toEqual([]);
+  expect(await eventTypes(booking.id)).toEqual(["created", "rescheduled", "cancelled"]);
+  // 취소된 예약에는 변경·취소 조작이 더는 나오지 않는다.
+  await expect(owner.locator("summary", { hasText: "예약 취소" })).toHaveCount(0);
+  await expect(owner.locator("summary", { hasText: "시간 변경" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "예약 취소" })).toBeVisible();
+});
+
+test("E2E-09 · 취소 후 해당 시간 재예약 (DATA-03 일부)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const otherDay = tenantA.claimDay();
+  const first = await open();
+  const { customer, confirmationUrl } = await bookAsCustomer(first, tenantA, { service: tenantA.free, day, time: "11:00" });
+  const original = await bookingOf(tenantA, customer.name);
+
+  // 점유 중에는 다른 고객에게 그 시간이 보이지 않는다.
+  const second = await open();
+  await openBooking(second, tenantA);
+  await second.getByLabel("날짜 (서울 시간)").fill(day);
+  await expect(second.getByRole("button", { name: "09:00", exact: true })).toBeVisible();
+  await expect(second.getByRole("button", { name: "11:00", exact: true })).toHaveCount(0);
+
+  // 사업자가 취소하면 같은 시간이 다시 열린다.
+  const cancel = await tenantA.client.rpc("r6_change", {
+    p_shop: tenantA.shopId, p_booking: original.id, p_revision: original.revision, p_operation: "cancel",
+    p_start: null, p_reason: "E2E 재예약 준비", p_key: randomUUID(),
+  });
+  expect(cancel.error).toBeNull();
+  await second.getByLabel("날짜 (서울 시간)").fill(otherDay);
+  await second.getByLabel("날짜 (서울 시간)").fill(day);
+  const slot = second.getByRole("button", { name: "11:00", exact: true });
+  await expect(slot).toBeVisible();
+
+  // 새 고객이 같은 시간에 예약하면 새 예약이 점유하고 옛 예약은 취소로 남는다.
+  const replacement = fakeCustomer();
+  await slot.click();
+  await fillCustomer(second, replacement);
+  await submitButton(second, tenantA.free).click();
+  await expect(second).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
+  await expect(second.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
+
+  const renewed = await bookingOf(tenantA, replacement.name);
+  expect(renewed.id).not.toBe(original.id);
+  expect(renewed.status).toBe("confirmed");
+  expect(await slotsOf(renewed.id)).toEqual(slotRun(day, "11:00", 3));
+  expect(await slotsOf(original.id)).toEqual([]);
+  expect((await bookingById(original.id)).status).toBe("cancelled");
+  expect(await eventTypes(original.id)).toEqual(["created", "cancelled"]);
+
+  // 옛 확인 링크는 옛 예약의 취소만 보여주고 새 고객 정보를 드러내지 않는다.
+  expect(first.url()).toBe(confirmationUrl);
+  await first.reload();
+  await expect(first.getByRole("heading", { level: 1, name: "예약 취소" })).toBeVisible();
+  await expect(first.getByText(`끝 ${replacement.phone.slice(-4)}자리`)).toHaveCount(0);
+});
+
+test("E2E-10 · 중복 예약 거절 (WEB-06 일부)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const late = fakeCustomer();
+  const winner = fakeCustomer();
+
+  // 두 고객이 같은 시간을 고른 상태로 열어 둔다.
+  const lateBrowser = await open();
+  await openBooking(lateBrowser, tenantA);
+  await pickSlot(lateBrowser, { service: tenantA.free, day, time: "10:00" });
+  await fillCustomer(lateBrowser, late);
+
+  const winnerBrowser = await open();
+  await bookAsCustomer(winnerBrowser, tenantA, { service: tenantA.free, day, time: "10:00", customer: winner });
+  const winnerBooking = await bookingOf(tenantA, winner.name);
+
+  // 늦은 고객은 거절되고 입력은 유지되며, 새 예약은 만들어지지 않는다.
+  await submitButton(lateBrowser, tenantA.free).click();
+  await expect(alertWith(lateBrowser, "선택한 시간은 예약할 수 없어요.")).toBeVisible();
+  await expect(lateBrowser).toHaveURL(new RegExp(`/book/${tenantA.slug}$`));
+  await expect(lateBrowser.getByLabel("이름", { exact: true })).toHaveValue(late.name);
+  await expect(lateBrowser.getByLabel("휴대전화 번호", { exact: true })).toHaveValue(late.phone);
+  expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === late.name)).toHaveLength(0);
+  expect(await lateBrowser.evaluate((key) => sessionStorage.getItem(key), pendingKey(tenantA.slug))).toBeNull();
+  await expect(lateBrowser.getByRole("button", { name: "10:00", exact: true })).toHaveCount(0);
+  await expect(submitButton(lateBrowser, tenantA.free)).toBeDisabled();
+
+  // 다른 시간을 다시 고르면 같은 입력으로 예약된다. 승자의 점유는 바뀌지 않는다.
+  // 양식이 다시 만들어지므로 동의 체크는 해제돼 있고, 다시 동의해야 제출된다.
+  await lateBrowser.getByRole("button", { name: "11:00", exact: true }).click();
+  const consent = lateBrowser.getByRole("checkbox", { name: /예약 조건을 확인했으며/ });
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await submitButton(lateBrowser, tenantA.free).click();
+  await expect(lateBrowser).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
+  const lateBooking = await bookingOf(tenantA, late.name);
+  expect(await slotsOf(winnerBooking.id)).toEqual(slotRun(day, "10:00", 3));
+  expect(await slotsOf(lateBooking.id)).toEqual(slotRun(day, "11:00", 3));
+  expect(Date.parse(lateBooking.starts_at)).toBe(seoulMs(day, "11:00"));
+});
+
+test("E2E-11 · 응답 유실 뒤 같은 요청으로 예약 복구 (NET-01)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const customer = fakeCustomer();
+  const page = await open();
+  const bodies: string[] = [];
+  const headers: (string | undefined)[] = [];
+  const created: boolean[] = [];
+  let mode: "drop" | "missing" | "pass" = "drop";
+  await page.route("**/api/booking/create", async (route) => {
+    const request = route.request();
+    bodies.push(request.postData() ?? "");
+    headers.push(request.headers().authorization);
+    if (mode === "missing") {
+      await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "r5_missing", message: "예약 정보를 찾을 수 없어요." }) });
+      return;
+    }
+    const response = await route.fetch();
+    created.push((await response.json()).created);
+    if (mode === "drop") await route.abort("connectionreset");
+    else await route.fulfill({ response });
+  });
+
+  await openBooking(page, tenantA);
+  await pickSlot(page, { service: tenantA.free, day, time: "10:00" });
+  await fillCustomer(page, customer);
+
+  // 서버에는 저장됐지만 응답이 끊겼다. 성공으로 표시하지 않고 같은 요청의 재확인을 요구한다.
+  await submitButton(page, tenantA.free).click();
+  await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/book/${tenantA.slug}$`));
+  const stored = await bookingOf(tenantA, customer.name);
+  expect(stored.status).toBe("confirmed");
+
+  // 새로고침해도 진행 기록이 남아 있고, 새 예약 양식이 아니라 재확인 화면으로 돌아온다.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+  await expect(submitButton(page, tenantA.free)).toHaveCount(0);
+
+  // 한 번의 404는 미생성의 증거가 아니다. 기록을 지우지 않고 다시 확인할 수 있다.
+  mode = "missing";
+  await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+  await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+
+  // 다음 정상 응답으로 같은 예약을 복구한다. 새 예약이나 새 키는 만들지 않는다.
+  mode = "pass";
+  await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+  await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
+  await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
+
+  expect(bodies).toHaveLength(3);
+  expect(new Set(bodies).size, "세 번 모두 같은 요청 본문(키 포함)").toBe(1);
+  expect(new Set(headers).size, "세 번 모두 같은 확인 토큰").toBe(1);
+  expect(headers[0]).toBe(`Bearer ${confirmationToken(page)}`);
+  expect(created, "저장 / 복구(재시도) 응답의 created").toEqual([true, false]);
+  expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === customer.name)).toHaveLength(1);
+  expect(await slotsOf(stored.id)).toEqual(slotRun(day, "10:00", 3));
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), pendingKey(tenantA.slug))).toBeNull();
+});
+
+test("E2E-12 · 저장 전 단절 뒤 같은 요청으로 한 번만 예약 (NET-01)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const customer = fakeCustomer();
+  const page = await open();
+  const bodies: string[] = [];
+  const created: boolean[] = [];
+  let reachServer = false;
+  await page.route("**/api/booking/create", async (route) => {
+    bodies.push(route.request().postData() ?? "");
+    if (!reachServer) {
+      await route.abort("failed");
+      return;
+    }
+    const response = await route.fetch();
+    created.push((await response.json()).created);
+    await route.fulfill({ response });
+  });
+
+  await openBooking(page, tenantA);
+  await pickSlot(page, { service: tenantA.free, day, time: "10:00" });
+  await fillCustomer(page, customer);
+  await submitButton(page, tenantA.free).click();
+  await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
+  expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === customer.name)).toHaveLength(0);
+
+  reachServer = true;
+  await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+  await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
+  await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
+
+  expect(bodies).toHaveLength(2);
+  expect(new Set(bodies).size).toBe(1);
+  expect(created).toEqual([true]);
+  const booking = await bookingOf(tenantA, customer.name);
+  expect(await slotsOf(booking.id)).toEqual(slotRun(day, "10:00", 3));
+});
