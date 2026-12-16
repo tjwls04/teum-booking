@@ -7,6 +7,8 @@
 3. 격리된 개발 DB에서 `supabase/verify/`의 R2, R4~R9 검증 SQL을 파일별로 실행한다. 검증 데이터는 롤백된다. R3 인증의 SMTP와 실제 메일 확인은 HTTPS 앱 연결 후에 한다. [R9 검증 SQL](../supabase/verify/r9_deploy_hardening.sql)
 4. SQL Editor에서 직접 적용한 변경은 CLI 이력에 자동 기록되지 않는다. 데모 프로젝트 ref를 확인해 CLI를 연결한 뒤 `supabase migration list`의 Local/Remote와 실제 스키마를 대조한다. 본문이 실제로 적용된 로컬 파일의 버전만 `supabase migration repair <버전> --status applied`로 기록한 뒤 다시 조회한다. R3는 SQL 파일이 없으므로 별도 버전을 만들지 않는다. 이력·스키마 차이가 남으면 `db push` 전에 확인한다. [Supabase CLI 마이그레이션 이력](https://supabase.com/docs/reference/cli/supabase-migration-repair)
 
+5. S6-4 완료·노쇼 정정을 포함한 버전은 앱을 올리기 전에 개발 또는 데모 DB에 [정정 RPC 마이그레이션](../supabase/migrations/20261217030000_owner_status_correction.sql)을 적용한다. 적용 후 격리된 개발 DB에서 [OWN-08 검증 SQL](../supabase/verify/owner_status_correction.sql)을 실행한다.
+
 ## Render Web Service
 
 - 승인된 소스 저장소에서 Node Web Service를 만들고 데모 브랜치와 저장소 루트를 선택한다. Node는 `.nvmrc`의 24.22.3을 사용한다. Build Command는 `npm ci && npm run build`, Start Command는 `npm run start -- --hostname 0.0.0.0 --port "$PORT"`다. Health Check Path는 `/api/health`다. 이 경로는 Node 응답 여부를 확인하므로 Auth·DB·푸시 연결은 별도 흐름으로 확인한다. [Render Next.js 배포](https://render.com/docs/deploy-nextjs-app) · [Node 버전 선택](https://render.com/docs/node-version) · [Health Checks](https://render.com/docs/health-checks)

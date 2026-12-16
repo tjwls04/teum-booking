@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { bookingClient } from "../../../lib/booking/server";
 import { startsInSeoul, validDay } from "../../../lib/dashboard/schedule";
 import { requireBusiness } from "../../../lib/dashboard/server";
 import { isUuid, type SettingsState } from "../../../lib/dashboard/settings";
@@ -73,7 +74,7 @@ export async function manualBooking(_state: SettingsState, form: FormData): Prom
 
 export async function changeBooking(_state: SettingsState, form: FormData): Promise<SettingsState> {
   if (!(await sameOrigin())) return inputError;
-  const { supabase } = await requireBusiness(true);
+  const { supabase, user } = await requireBusiness(true);
   const shop = field(form, "shop");
   const booking = field(form, "booking");
   const key = field(form, "requestId");
@@ -81,8 +82,23 @@ export async function changeBooking(_state: SettingsState, form: FormData): Prom
   const operation = field(form, "operation");
   const start = operation === "move" ? startsInSeoul(field(form, "start")) : null;
   const reason = field(form, "reason");
-  if (!isUuid(shop) || !isUuid(booking) || !isUuid(key) || !revision
-    || !["move", "cancel", "complete", "no_show"].includes(operation)
+  if (!isUuid(shop) || !isUuid(booking) || !isUuid(key) || !revision) return inputError;
+
+  if (operation === "correct") {
+    const targetStatus = field(form, "targetStatus");
+    if (targetStatus !== "completed" && targetStatus !== "no_show") return inputError;
+    if (!reason || reason.length > 200 || /[\p{Cc}]/u.test(reason)) {
+      return { error: "정정 사유를 1~200자로 입력해 주세요." };
+    }
+    const { error } = await bookingClient().rpc("r6_correct_status", {
+      p_actor: user.id, p_shop: shop, p_booking: booking, p_revision: revision,
+      p_status: targetStatus, p_reason: reason, p_key: key,
+    });
+    if (error) return failure(error);
+    redirectSaved(`/dashboard/schedule/${booking}?saved=1`);
+  }
+
+  if (!["move", "cancel", "complete", "no_show"].includes(operation)
     || (operation === "move" && !start) || (operation === "cancel" && !reason)
     || reason.length > 200 || /[\p{Cc}]/u.test(reason)) return inputError;
 

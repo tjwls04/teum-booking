@@ -15,6 +15,8 @@ import styles from "../schedule.module.css";
 const eventLabels: Record<string, string> = {
   created: "예약 생성", rescheduled: "시간 변경", cancelled: "취소", expired: "만료",
   completed: "시술 완료", no_show: "노쇼", deposit_reported: "이체 신고", deposit_reported_late: "예약 종료 후 이체 신고",
+  corrected_to_completed: "상태 정정 · 노쇼 → 완료",
+  corrected_to_no_show: "상태 정정 · 완료 → 노쇼",
 };
 
 function Operation({ shop, booking, name, label, children }: {
@@ -45,6 +47,8 @@ export default async function DetailPage({ params, searchParams }: PageProps<"/d
   if (!booking) notFound();
   const { saved } = await searchParams;
   const active = booking.status === "confirmed" || booking.status === "pending_deposit";
+  const correctable = booking.status === "completed" || booking.status === "no_show";
+  const targetStatus = booking.status === "completed" ? "no_show" : "completed";
   const started = Date.parse(booking.starts_at) <= Date.now();
   const day = seoulDay(new Date(booking.starts_at));
   const fields = [
@@ -94,6 +98,13 @@ export default async function DetailPage({ params, searchParams }: PageProps<"/d
           <Operation shop={shop.id} booking={booking} name="complete" label="시술 완료로 기록" />
           <Operation shop={shop.id} booking={booking} name="no_show" label="노쇼로 기록" />
         </>
+      )}
+      {correctable && (
+        <Operation key={`correct:${booking.revision}`} shop={shop.id} booking={booking}
+          name="correct" label={`${statusLabels[targetStatus]}로 정정`}>
+          <input type="hidden" name="targetStatus" value={targetStatus} />
+          <Field label="정정 사유" name="reason" maxLength={200} required />
+        </Operation>
       )}
       <h2 className="mt-6 mb-2 font-bold text-pine">변경 이력</h2>
       {booking.events.length === 0 ? <p className="text-muted">기록된 변경이 없어요.</p> : (

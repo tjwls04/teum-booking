@@ -3,6 +3,7 @@ import { form, ids, run } from "../support/actions";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
+  serverRpc: vi.fn(),
   requireBusiness: vi.fn(),
   headers: new Headers(),
   revalidatePath: vi.fn(),
@@ -19,10 +20,12 @@ vi.mock("next/navigation", async () => {
   };
 });
 vi.mock("../../lib/dashboard/server", () => ({ requireBusiness: mocks.requireBusiness }));
+vi.mock("../../lib/booking/server", () => ({ bookingClient: () => ({ rpc: mocks.serverRpc }) }));
 
 const { changeBooking, createBlock, manualBooking, releaseBlock } = await import("../../app/dashboard/schedule/actions");
 
 const inputError = { error: "입력값을 확인해 주세요. 시간은 서울 기준 15분 단위예요." };
+const actor = "523e4567-e89b-12d3-a456-426614174001";
 
 beforeEach(() => {
   mocks.rpc.mockReset().mockImplementation(async (name: string) => {
@@ -34,7 +37,8 @@ beforeEach(() => {
       default: throw new Error(`예상하지 않은 RPC: ${name}`);
     }
   });
-  mocks.requireBusiness.mockReset().mockResolvedValue({ supabase: { rpc: mocks.rpc } });
+  mocks.serverRpc.mockReset().mockResolvedValue({ error: null });
+  mocks.requireBusiness.mockReset().mockResolvedValue({ supabase: { rpc: mocks.rpc }, user: { id: actor } });
   mocks.revalidatePath.mockReset();
   mocks.headers = new Headers({ origin: "https://app.example" });
 });
@@ -189,6 +193,68 @@ describe("changeBooking", () => {
     expect(await change({ operation: "complete" })).toEqual({
       state: { error: "현재 예약 상태나 시작 시각에서는 이 작업을 할 수 없어요." },
     });
+  });
+});
+
+describe("완료·노쇼 정정 (OWN-08)", () => {
+  const base = {
+    shop: ids.shop, booking: ids.booking, requestId: ids.request, revision: "4",
+    operation: "correct", targetStatus: "no_show", reason: " 방문 기록 재확인 ",
+  };
+  const correct = (extra: Record<string, string> = {}) => run(() => changeBooking({}, form({ ...base, ...extra })));
+
+  it.each(["no_show", "completed"])("%s로 정정할 때 검증된 행위자와 원요청 키를 전달한다", async (targetStatus) => {
+    expect(await correct({ targetStatus, actor: ids.block, owner_id: ids.block })).toEqual({
+      redirect: `/dashboard/schedule/${ids.booking}?saved=1`,
+    });
+    expect(mocks.requireBusiness).toHaveBeenCalledWith(true);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.serverRpc).toHaveBeenCalledWith("r6_correct_status", {
+      p_actor: actor, p_shop: ids.shop, p_booking: ids.booking, p_revision: 4,
+      p_status: targetStatus, p_reason: "방문 기록 재확인", p_key: ids.request,
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/dashboard", "layout");
+  });
+
+  it.each<Record<string, string>>([
+    { reason: "" }, { reason: " \t " }, { reason: "가".repeat(201) }, { reason: "가\n나" },
+    { targetStatus: "" }, { targetStatus: "confirmed" }, { targetStatus: "cancelled" },
+    { revision: "0" }, { requestId: "invalid" },
+  ])("유효하지 않은 정정 입력을 거절한다 (%j)", async (extra) => {
+    expect(await correct(extra)).toHaveProperty("state.error");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.serverRpc).not.toHaveBeenCalled();
+  });
+
+  it("세션을 잃으면 서버 역할 RPC를 호출하지 않는다", async () => {
+    const { Redirected } = await import("../support/actions");
+    mocks.requireBusiness.mockRejectedValueOnce(new Redirected("/auth/login"));
+    expect(await correct()).toEqual({ redirect: "/auth/login" });
+    expect(mocks.serverRpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["PT409", "r6_stale", "예약 또는 설정이 변경됐어요. 새로고침한 뒤 다시 확인해 주세요."],
+    ["PT409", "r6_key", "이미 처리된 요청과 내용이 달라요. 화면을 다시 열어 결과를 확인해 주세요."],
+    ["PT409", "r6_state", "현재 예약 상태나 시작 시각에서는 이 작업을 할 수 없어요."],
+    ["42501", "r4_owner", "이 샵의 일정을 변경할 권한이 없어요."],
+    ["42501", "r6_missing", "이 일정을 변경할 권한이 없어요."],
+  ])("DB의 %s / %s를 화면 오류로 전달한다", async (code, message, error) => {
+    mocks.serverRpc.mockResolvedValueOnce({ error: { code, message } });
+    expect(await correct()).toEqual({ state: { error } });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("응답이 불확실하면 성공으로 표시하지 않고 원래 요청을 재시도한다", async () => {
+    mocks.serverRpc.mockResolvedValueOnce({ error: { code: "", message: "raw connection error" } });
+    expect(await correct()).toEqual({
+      state: { error: "저장 결과를 확인하지 못했어요. 같은 화면에서 다시 시도해 주세요." },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(await correct()).toHaveProperty("redirect");
+    const [first, second] = mocks.serverRpc.mock.calls;
+    expect(first).toBeDefined();
+    expect(second).toEqual(first);
   });
 });
 

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { isUuid } from "../../lib/dashboard/settings";
+import { localTestDb } from "../../scripts/local-test-db.mjs";
 import { expect, test } from "./support/fixtures";
-import { bookingById, bookingsOf, createTenant, eventTypes, slotsOf } from "./support/tenant";
+import { bookingById, bookingsOf, createTenant, eventTypes, runId, seedBooking, slotsOf } from "./support/tenant";
 import {
   bookAsCustomer, bookingOf, confirmationToken, fakeCustomer, fillCustomer, openBooking, pickSlot,
   seoulMs, slotRun, submitButton,
@@ -200,6 +202,82 @@ test("E2E-08 · 사업자 예약 변경과 취소 (OWN-02·OWN-04 일부)", asyn
   await expect(owner.locator("summary", { hasText: "시간 변경" })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "예약 취소" })).toBeVisible();
+});
+
+test("E2E-22 · 예약 상세에서 완료와 노쇼 정정 (OWN-08)", async ({ open, tenantA, tenantB }) => {
+  const bookingId = await seedBooking(tenantA, {
+    service: tenantA.free, day: tenantA.claimDay(), time: "10:00", name: "E2E 정정 고객",
+  });
+  const path = `/dashboard/schedule/${bookingId}`;
+  const owner = await open(tenantA.cookies);
+  await owner.goto(path);
+  await expect(owner.locator("summary").filter({ hasText: /로 정정/ })).toHaveCount(0);
+
+  // Move only this run's fixture into the past. The actual initial completion is recorded in the UI.
+  if (!isUuid(bookingId) || !isUuid(tenantA.shopId) || !/^[a-f0-9]{8}$/.test(runId)) {
+    throw new Error("정정 예약 시험 데이터의 식별자가 잘못됐어요.");
+  }
+  const past = localTestDb().psql(`
+    begin;
+    with fixture as (
+      select b.id,b.shop_id,b.starts_at - timestamptz '2026-01-05 10:00+09' as shift
+      from public.bookings b join public.shops s on s.id=b.shop_id
+      where b.id='${bookingId}' and s.id='${tenantA.shopId}' and s.slug like 'e2e-${runId}-%'
+        and b.status='confirmed' and b.deposit_status='not_required'
+    ), moved as (
+      update public.bookings b set starts_at=b.starts_at-f.shift,
+        ends_at=b.ends_at-f.shift,occupied_until=b.occupied_until-f.shift
+      from fixture f where b.shop_id=f.shop_id and b.id=f.id returning b.id
+    )
+    update public.occupied_slots o set slot_start=o.slot_start-f.shift
+    from fixture f join moved m on m.id=f.id where o.shop_id=f.shop_id and o.booking_id=f.id;
+    commit;
+  `);
+  expect(past.status, "현재 실행에 속한 예약을 과거 시각으로 이동").toBe(0);
+  expect(past.stdout.trim().endsWith("UPDATE 3\nCOMMIT")).toBe(true);
+  await owner.reload();
+  await owner.locator("summary").getByText("시술 완료로 기록", { exact: true }).click();
+  await owner.getByRole("button", { name: "시술 완료로 기록" }).click();
+  await expect(owner.locator("dd").filter({ hasText: /^완료$/ })).toBeVisible();
+  const before = await bookingById(bookingId);
+  const slots = await slotsOf(bookingId);
+  expect(slots).toEqual(slotRun("2026-01-05", "10:00", 3));
+
+  const stale = await open(tenantA.cookies);
+  await stale.goto(path);
+  const label = "노쇼로 정정";
+  for (const page of [owner, stale]) await page.locator("summary").getByText(label, { exact: true }).click();
+  await owner.getByRole("button", { name: label }).click();
+  await expect(owner.getByLabel("정정 사유")).toBeFocused();
+  await owner.getByLabel("정정 사유").fill("   ");
+  await owner.getByRole("button", { name: label }).click();
+  await expect(alertWith(owner, "정정 사유를 1~200자로 입력해 주세요.")).toBeVisible();
+  await owner.getByLabel("정정 사유").fill("방문 기록을 다시 확인함");
+  await owner.getByRole("button", { name: label }).click();
+  await expect(owner.locator("dd").filter({ hasText: /^노쇼$/ })).toBeVisible();
+  await expect(owner.getByText("상태 정정 · 완료 → 노쇼", { exact: true })).toBeVisible();
+  await expect(owner.getByText("방문 기록을 다시 확인함", { exact: true })).toBeVisible();
+
+  await stale.getByLabel("정정 사유").fill("오래된 화면에서 정정");
+  await stale.getByRole("button", { name: label }).click();
+  await expect(alertWith(stale, "예약 또는 설정이 변경됐어요.")).toBeVisible();
+  expect((await bookingById(bookingId)).revision).toBe(before.revision + 1);
+
+  const otherOwner = await open(tenantB.cookies);
+  expect((await otherOwner.goto(path))?.status()).toBe(404);
+  await expect(otherOwner.getByText("방문 기록을 다시 확인함")).toHaveCount(0);
+
+  await owner.locator("summary").getByText("완료로 정정", { exact: true }).click();
+  await owner.getByLabel("정정 사유").fill("출석 기록 확인 후 복원");
+  await owner.getByRole("button", { name: "완료로 정정" }).click();
+  await expect(owner.locator("dd").filter({ hasText: /^완료$/ })).toBeVisible();
+  await expect(owner.getByText("상태 정정 · 노쇼 → 완료", { exact: true })).toBeVisible();
+  await expect(owner.getByText("상태 정정 · 완료 → 노쇼", { exact: true })).toBeVisible();
+  await expect(owner.getByText("시술 완료", { exact: true })).toBeVisible();
+  await expect(owner.locator("summary").filter({ hasText: /시간 변경|예약 취소/ })).toHaveCount(0);
+  expect(await bookingById(bookingId)).toEqual({ ...before, revision: before.revision + 2 });
+  expect(await slotsOf(bookingId)).toEqual(slots);
+  expect(await eventTypes(bookingId)).toEqual(["created", "completed", "corrected_to_no_show", "corrected_to_completed"]);
 });
 
 test("E2E-09 · 취소 후 해당 시간 재예약 (DATA-03 일부)", async ({ open, tenantA }) => {

@@ -206,6 +206,89 @@ async function create(db, call) {
   return id;
 }
 
+async function completedBooking(db) {
+  const id = await create(db, db.online("10:00"));
+  await db.query(`begin;
+    update public.bookings set starts_at=starts_at-interval '7 days',
+      ends_at=ends_at-interval '7 days',occupied_until=occupied_until-interval '7 days'
+    where shop_id='${db.ids.a}' and id='${id}';
+    update public.occupied_slots set slot_start=slot_start-interval '7 days'
+    where shop_id='${db.ids.a}' and booking_id='${id}';
+    commit`);
+  assert.equal(await db.execute({
+    role: "a",
+    sql: `select 'ok' from public.r6_change('${db.ids.a}','${id}',2,'complete',null,null,'${randomUUID()}')`,
+  }), "ok");
+  return id;
+}
+
+function correctStatus(db, id, key, reason) {
+  return {
+    role: "service_role",
+    sql: `select 'ok' from public.r6_correct_status('${db.ids.u}','${db.ids.a}','${id}',3,'no_show','${reason}','${key}')`,
+  };
+}
+
+for (const [label, sameKey, reason, expected] of [
+  ["동일 요청", true, "Fixture reason", "ok"],
+  ["동일 키의 다른 사유", true, "Different reason", "r6_key"],
+  ["별도 키의 같은 버전", false, "Fixture reason", "r6_stale"],
+]) {
+  test(`OWN-08 · 미커밋 정정 뒤 ${label}`, async () => {
+    await scenario(async (db) => {
+      const id = await completedBooking(db);
+      const key = randomUUID();
+      const first = correctStatus(db, id, key, "Fixture reason");
+      const next = correctStatus(db, id, sameKey ? key : randomUUID(), reason);
+      assert.deepEqual(await db.ordered(first, next), ["ok", expected]);
+      await db.expect(`select status='no_show' and revision=4 and deposit_status='not_required'
+        and starts_at=${db.time("10:00")}-interval '7 days'
+        and exists (select from public.booking_events where booking_id='${id}' and event_type='completed')
+        and exists (select from public.booking_events where booking_id='${id}' and event_key='${key}'
+          and event_type='corrected_to_no_show' and details->>'reason'='Fixture reason')
+        from public.bookings where id='${id}'`);
+      await db.check({ events: 3 });
+    });
+  });
+}
+
+test("OWN-08 · 선행 정정 롤백 후 동일 요청 적용", async () => {
+  await scenario(async (db) => {
+    const id = await completedBooking(db);
+    const key = randomUUID();
+    const call = correctStatus(db, id, key, "Fixture reason");
+    const [leader, follower] = await db.connect([call.role, call.role]);
+    assert.equal(await leader.query(call.sql), "ok");
+    follower.start(call.sql);
+    await db.blocked(leader, [follower]);
+    await leader.query("rollback");
+    assert.equal(await follower.finish(), "ok");
+    await db.expect(`select status='no_show' and revision=4 from public.bookings where id='${id}'`);
+    await db.expect(`select count(*)=1 from public.booking_events where booking_id='${id}'
+      and event_key='${key}' and event_type='corrected_to_no_show'`);
+    await db.check({ events: 3 });
+  });
+});
+
+test("OWN-08 · 샵 행 잠금 해제 후에 처리 시각을 기록", async () => {
+  await scenario(async (db) => {
+    const id = await completedBooking(db);
+    const key = randomUUID();
+    const call = correctStatus(db, id, key, "Fixture reason");
+    const [holder, actor] = await db.connect(["postgres", call.role]);
+    assert.equal(await holder.query(`select 1 from public.shops where id='${db.ids.a}' for key share`), "1");
+    actor.start(call.sql);
+    await db.blocked(holder, [actor]);
+    const stillWaitingAt = await db.query("select extract(epoch from clock_timestamp())");
+    assert.match(stillWaitingAt, /^\d+\.\d+$/);
+    await holder.query("commit");
+    assert.equal(await actor.finish(), "ok");
+    await db.expect(`select extract(epoch from created_at) > ${stillWaitingAt} from public.booking_events
+      where shop_id='${db.ids.a}' and booking_id='${id}' and event_key='${key}'`);
+    await db.check({ events: 3 });
+  });
+});
+
 function change(db, id, operation, revision = 1) {
   const args = operation === "cancel" ? "null,'Fixture cancel'" : `${db.time("14:00")},null`;
   return {
