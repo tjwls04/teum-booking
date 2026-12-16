@@ -369,23 +369,38 @@ for (const action of ["confirm", "report", "cancel"]) {
 // waiting under either level.
 async function dedicated(db, batch) {
   await batch.query("begin isolation level repeatable read");
-  const state = await batch.query(`select
-    (select count(*) from public.shops where id not in ('${db.ids.a}','${db.ids.b}'))
-    || '|' || (case when exists(select from pg_extension where extname='pg_cron')
-      or to_regclass('cron.job') is not null then 1 else 0 end)
-    || '|' || (select count(*) from pg_stat_activity where datname=current_database()
-      and (application_name='${db.run}'
+  const known = `application_name='${db.run}'
         or (backend_type='pg_cron launcher' and application_name='pg_cron scheduler')
         or (backend_type like 'pg_net % worker' and application_name like 'pg_net %')
         or (backend_type='client backend' and (
           (usename='authenticator' and application_name like 'PostgREST %' and state='idle')
           or (usename='supabase_admin' and application_name in ('supabase_mt_realtime','cluster_node_realtime@127.0.0.1'))
           or (usename in ('supabase_auth_admin','supabase_storage_admin') and state='idle')
-        ))) is not true)`);
+        ))`;
+  const state = await batch.query(`select
+    (select count(*) from public.shops where id not in ('${db.ids.a}','${db.ids.b}'))
+    || '|' || (case when exists(select from pg_extension where extname='pg_cron')
+      or to_regclass('cron.job') is not null then 1 else 0 end)
+    || '|' || (select count(*) from pg_stat_activity where datname=current_database()
+      and (${known}) is not true)`);
+  let unidentified = "";
+  if (state.split("|")[2] !== "0") {
+    // Identify only: PID, role, type, name, state and timing. Never the query text, address or client data.
+    unidentified = await batch.query(`select string_agg(
+      'pid=' || pid || ' user=' || coalesce(usename, '-') || ' type=' || coalesce(backend_type, '-')
+        || ' app=' || left(coalesce(application_name, '-'), 60) || ' state=' || coalesce(state, '-')
+        || ' wait=' || coalesce(wait_event_type, '-') || '/' || coalesce(wait_event, '-')
+        || ' started_s_ago=' || coalesce(extract(epoch from clock_timestamp() - backend_start)::int::text, '-')
+        || ' state_s_ago=' || coalesce(extract(epoch from clock_timestamp() - state_change)::int::text, '-'),
+      '; ' order by pid) from pg_stat_activity
+      where datname=current_database() and (${known}) is not true`);
+  }
   assert.equal(
     state,
     "0|0|0",
-    "전용 시험 DB 확인 실패(타 샵|cron|미확인 백엔드): expire_due를 실행하지 않음. 기존 로컬 데이터는 삭제하지 말고 타 샵과 다른 DB 클라이언트를 확인한 뒤 전용 시험 DB에서 재실행",
+    `전용 시험 DB 확인 실패(타 샵|cron|미확인 백엔드): expire_due를 실행하지 않음. 기존 로컬 데이터는 삭제하지 말고 타 샵과 다른 DB 클라이언트를 확인한 뒤 전용 시험 DB에서 재실행${
+      unidentified ? ` · 미확인 백엔드: ${unidentified}` : ""
+    }`,
   );
 }
 
