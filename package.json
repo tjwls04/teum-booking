@@ -14,6 +14,7 @@
     "db:stop": "node scripts/local-supabase.mjs stop",
     "db:reset": "node scripts/local-supabase.mjs reset",
     "test:db": "node scripts/test-db.mjs",
+    "test:db:concurrency": "node --test scripts/db-concurrency.test.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "biome lint --error-on-warnings .",
     "test:unit": "vitest run",
