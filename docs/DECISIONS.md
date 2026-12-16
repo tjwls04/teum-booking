@@ -111,3 +111,9 @@
 - 정정: CLI가 같은 이름이면 재사용하는 `supabase_network_<project>`를 `com.docker.network.bridge.host_binding_ipv4=127.0.0.1`로 미리 만든다. 검사 코드는 그대로 두었고 실제 러너에서 통과를 확인했다. 데몬 재시작이 필요 없다.
 - 실패 시 `test:db` 출력(비밀 비포함)을 annotation으로 내는 진단 step을 두었다. 로그 원문은 인증 없이 읽을 수 없기 때문이다.
 - `ci/validation` push 트리거는 검증용이다. 병합 전 제거할지는 사용자가 정한다.
+
+## 2026-12-16 · S5-8B 전용 DB 검사에 autovacuum worker 허용
+
+- 근거: CI에서 PAY-06의 "미확인 백엔드 1"이 간헐적으로 나왔고, 진단으로 그 정체가 `autovacuum worker`임을 확인했다([WORKLOG](WORKLOG.md#2026-12-16--s5-8b-pay-06-간헐-실패-원인-분석과-수정) 참고). 로컬 Docker Desktop 실행에서는 시점이 겹치지 않았을 뿐이다.
+- 결정: 허용 목록에 `backend_type='autovacuum worker' and usename is null and application_name=''`만 추가한다. 이 프로세스는 클라이언트가 아니며 샵을 만들거나 전역 만료를 호출하지 못하므로 검사가 막으려는 위험(타 샵·다른 DB 클라이언트와의 혼합)과 무관하다. 검사 제거, 재시도, 조건 완화는 하지 않았다. 그 밖의 백엔드는 이전처럼 호출 전에 실패한다.
+- 한계: 다른 내부 프로세스(예: 로그 복제·병렬 worker)가 나타나면 같은 방식으로 정체를 확인한 뒤 판단한다. 임의로 넓히지 않는다.
