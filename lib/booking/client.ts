@@ -14,7 +14,10 @@ export async function bookingRequest<T>(operation: string, body: object, token?:
       signal: AbortSignal.timeout(20000),
     });
     const data = await response.json();
-    if (response.ok) return { ok: true, data };
+    if (response.ok) {
+      if (operation === "create" && typeof data?.created !== "boolean") return unavailable;
+      return { ok: true, data };
+    }
     if (typeof data?.code === "string" && typeof data?.message === "string") {
       return { ok: false, code: data.code, message: data.message };
     }

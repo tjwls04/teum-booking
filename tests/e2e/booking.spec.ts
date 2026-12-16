@@ -387,3 +387,60 @@ test("E2E-12 · 저장 전 단절 뒤 같은 요청으로 한 번만 예약 (NET
   const booking = await bookingOf(tenantA, customer.name);
   expect(await slotsOf(booking.id)).toEqual(slotRun(day, "10:00", 3));
 });
+
+test("E2E-15 · 규격 외 HTTP 200 뒤 같은 요청으로 예약 복구 (NET-01)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const customer = fakeCustomer();
+  const page = await open();
+  const requests: { body: string | null; authorization: string | undefined }[] = [];
+  const created: boolean[] = [];
+  await page.route("**/api/booking/create", async (route) => {
+    const request = route.request();
+    requests.push({ body: request.postData(), authorization: request.headers().authorization });
+    const response = await route.fetch();
+    created.push((await response.json()).created);
+    // 첫 요청은 실제 DB에 저장하고 브라우저에 전달하는 성공 본문만 바꾼다.
+    if (requests.length === 1) await route.fulfill({ response, json: {} });
+    else await route.fulfill({ response });
+  });
+
+  await openBooking(page, tenantA);
+  await pickSlot(page, { service: tenantA.free, day, time: "10:00" });
+  await fillCustomer(page, customer);
+  await submitButton(page, tenantA.free).click();
+  await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(`/book/${tenantA.slug}`);
+  const stored = await bookingOf(tenantA, customer.name);
+  expect(stored.status).toBe("confirmed");
+
+  const key = pendingKey(tenantA.slug);
+  const pending = await page.evaluate((key) => sessionStorage.getItem(key) ?? "", key);
+  expect(pending).not.toBe("");
+  const { booking, token } = JSON.parse(pending);
+  expect(booking.key).toMatch(/^[0-9a-f-]{36}$/);
+  expect(/^[0-9a-f]{64}$/.test(token), "저장된 확인 토큰 형식").toBe(true);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].body === JSON.stringify(booking), "저장한 원본 예약 본문").toBe(true);
+  expect(requests[0].authorization === `Bearer ${token}`, "저장한 원본 확인 토큰").toBe(true);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+  await expect(submitButton(page, tenantA.free)).toHaveCount(0);
+  const reloadedPending = await page.evaluate((key) => sessionStorage.getItem(key), key);
+  expect(reloadedPending === pending, "새로고침 뒤에도 같은 진행 기록").toBe(true);
+  await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
+  const confirmation = new URL(page.url());
+  expect(confirmation.pathname).toBe("/booking-confirmation");
+  expect(confirmation.hash === `#${token}`, "원본 확인 토큰으로 확인 링크 확보").toBe(true);
+  expect(requests).toHaveLength(2);
+  expect(requests[1].body === requests[0].body, "같은 본문과 멱등 키로 재시도").toBe(true);
+  expect(requests[1].authorization === requests[0].authorization, "같은 확인 토큰으로 재시도").toBe(true);
+  expect(created).toEqual([true, false]);
+  const recovered = await bookingOf(tenantA, customer.name);
+  expect(recovered.id).toBe(stored.id);
+  expect(await slotsOf(recovered.id)).toEqual(slotRun(day, "10:00", 3));
+  expect(await eventTypes(recovered.id)).toEqual(["created"]);
+  expect(await page.evaluate((key) => sessionStorage.getItem(key) === null, key), "확인 후 진행 기록 제거").toBe(true);
+});

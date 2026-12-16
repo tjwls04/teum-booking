@@ -13,13 +13,27 @@ function respond(body: unknown, status = 200) {
   return fetchMock;
 }
 
-// NET-01 일부: 전송 오류, JSON 파싱 실패, 규격에 맞지 않는 오류 응답을 확인한다.
+// NET-01: 생성 응답의 계약과 불확실한 응답의 분류를 확인한다.
 describe("bookingRequest", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each([true, false])("예약 생성 결과 created=%s를 성공 응답으로 전달한다", async (created) => {
     respond({ created });
     expect(await bookingRequest("create", {})).toEqual({ ok: true, data: { created } });
+  });
+
+  it.each([
+    ["빈 객체", {}],
+    ["null 본문", null],
+    ["배열 본문", [{ created: true }]],
+    ["boolean 본문", true],
+    ["문자열 created", { created: "false" }],
+    ["숫자 created", { created: 1 }],
+    ["null created", { created: null }],
+    ["오류 구조", { code: "r5_time", message: "시간 충돌" }],
+  ])("HTTP 200 생성 응답이 규격과 다르면(%s) unavailable이다", async (_name, body) => {
+    respond(body);
+    expect(await bookingRequest("create", {})).toEqual(unavailable);
   });
 
   it("POST JSON으로 보내고 캐시를 쓰지 않으며 토큰은 Authorization 헤더로만 보낸다", async () => {
