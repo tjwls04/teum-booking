@@ -46,6 +46,11 @@ jobs:
     name: Local Supabase SQL regression and concurrency
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # TEMPORARY (ci/validation only): sample the intermittent failure on independent runners.
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5, 6]
     # Deliberately no Supabase, PG*, DATABASE_* or DOCKER_* variables here: the
     # DB scripts refuse to run when any such variable is set.
     steps:
