@@ -27,6 +27,7 @@ select
   (select count(*) from events e left join inbox i
     on (i.shop_id,i.booking_id,i.kind,i.dedupe_key)=(e.shop_id,e.booking_id,e.event_type,'event:'||e.id)
     left join jobs j on j.shop_id=i.shop_id and j.notification_id=i.id
-    where e.event_type in ('created','deposit_reported','expired','deposit_reported_late') and j.notification_id is null),
+    where (e.event_type in ('created','deposit_reported','expired','deposit_reported_late')
+      or (e.event_type='cancelled' and e.actor_kind='customer')) and j.notification_id is null),
   (select count(*) from bookings),(select count(*) from blocks),(select count(*) from actual),
   (select count(*) from events),(select count(*) from inbox),(select count(*) from jobs);

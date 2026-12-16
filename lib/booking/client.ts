@@ -16,6 +16,11 @@ export async function bookingRequest<T>(operation: string, body: object, token?:
     const data = await response.json();
     if (response.ok) {
       if (operation === "create" && typeof data?.created !== "boolean") return unavailable;
+      if (operation === "cancel") {
+        const cancelled = data?.cancelResult === "cancelled" || data?.cancelResult === "already_cancelled";
+        if ((cancelled ? data.status !== "cancelled" : data?.cancelResult !== "closed")
+          || !Number.isFinite(Date.parse(data?.startsAt)) || !Number.isInteger(data?.price)) return unavailable;
+      }
       return { ok: true, data };
     }
     if (typeof data?.code === "string" && typeof data?.message === "string") {

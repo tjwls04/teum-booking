@@ -31,9 +31,13 @@ describe("notificationTarget", () => {
   });
 
   it("그 외 알림은 일정 상세로 보낸다", () => {
-    for (const kind of ["created", "expired", "today"] as const) {
+    for (const kind of ["created", "expired", "today", "cancelled"] as const) {
       expect(notificationTarget({ booking_id: booking, kind })).toBe(`/dashboard/schedule/${booking}`);
     }
+  });
+
+  it("고객 직접 취소 알림을 구분한다", () => {
+    expect(notificationLabels.cancelled).toBe("고객 예약 취소");
   });
 
   it("모든 알림 종류가 두 경로 중 하나로 매핑된다", () => {

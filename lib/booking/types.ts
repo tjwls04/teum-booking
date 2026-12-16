@@ -46,6 +46,9 @@ export type Confirmation = {
   price: number;
   deposit: number;
   dueAt: string | null;
+  serverNow: string;
+  cancelBefore: string | null;
+  cancelResult: "cancelled" | "already_cancelled" | "closed" | null;
   cancellationPolicy: string;
   depositPolicy: string;
   phoneLast4: string;

@@ -14,7 +14,7 @@ import styles from "../schedule.module.css";
 
 const eventLabels: Record<string, string> = {
   created: "예약 생성", rescheduled: "시간 변경", cancelled: "취소", expired: "만료",
-  completed: "시술 완료", no_show: "노쇼", deposit_reported: "이체 신고", deposit_reported_late: "기한 이후 이체 신고",
+  completed: "시술 완료", no_show: "노쇼", deposit_reported: "이체 신고", deposit_reported_late: "예약 종료 후 이체 신고",
 };
 
 function Operation({ shop, booking, name, label, children }: {

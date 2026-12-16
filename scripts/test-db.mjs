@@ -9,6 +9,7 @@ const files = [
   "r7_deposits.sql",
   "r8_notifications.sql",
   "r9_deploy_hardening.sql",
+  "customer_cancel.sql",
 ];
 const { psql } = localTestDb();
 

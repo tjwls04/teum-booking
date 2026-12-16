@@ -70,12 +70,12 @@ function sameOrigin(request: Request) {
 
 export async function POST(request: Request, { params }: RouteContext<"/api/booking/[operation]">) {
   const { operation } = await params;
-  if (!["catalog", "slots", "create", "confirm", "report"].includes(operation)) return fail("r5_missing", 404);
+  if (!["catalog", "slots", "create", "confirm", "report", "cancel"].includes(operation)) return fail("r5_missing", 404);
   if (!sameOrigin(request)) return fail("r5_input", 403);
   const body = await readBody(request);
-  if (!body) return fail("r5_input", 400);
+  if (!body || (operation === "cancel" && Object.keys(body).length > 0)) return fail("r5_input", 400);
 
-  const isConfirm = operation === "confirm" || operation === "report";
+  const isConfirm = operation === "confirm" || operation === "report" || operation === "cancel";
   const slug = isConfirm ? "confirmation" : body.slug;
   const token = request.headers.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
   if (!validSlug(slug) || ((operation === "create" || isConfirm) && !validToken(token))) return fail("r5_input", 400);
@@ -94,7 +94,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/book
     const db = bookingClient();
     const tokenHash = token ? hashToken(token) : null;
     const admission = await db.rpc("r9_allow_booking", {
-      p_operation: operation, p_slug: isConfirm ? null : slug,
+      // Both confirmation-link writes share R9's stricter report quota.
+      p_operation: operation === "cancel" ? "report" : operation, p_slug: isConfirm ? null : slug,
       p_client: clientBucket(request), p_token_hash: tokenHash,
     });
     if (admission.error) return fail("unavailable", 503);
@@ -114,6 +115,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/book
         p_slug: slug, p_service: body.service, p_start: body.start, p_revision: body.revision, p_policy: body.policy,
         p_name: body.name, p_phone: body.phone, p_consent: body.consent, p_key: body.key, p_token_hash: tokenHash,
       });
+    } else if (operation === "cancel") {
+      result = await db.rpc("customer_cancel", { p_token_hash: tokenHash });
     } else {
       result = await db.rpc("r5_confirmation", { p_token_hash: tokenHash, p_report: operation === "report" });
     }

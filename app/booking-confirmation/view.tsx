@@ -19,11 +19,14 @@ export function ConfirmationView() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(true);
   const [copied, setCopied] = useState(false);
-  const [duePassed, setDuePassed] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const displayedToken = useRef<string | null>(null);
   const inFlight = useRef<{ token: string } | null>(null);
 
-  const load = useCallback(async (report = false) => {
+  const load = useCallback(async (operation: "confirm" | "report" | "cancel" = "confirm") => {
     const token = window.location.hash.slice(1);
+    if (operation !== "confirm" && displayedToken.current !== token) return;
     if (!validToken(token)) {
       inFlight.current = null;
       setMessage("예약을 확인하려면 발급받은 예약 확인 링크를 열어 주세요.");
@@ -35,13 +38,19 @@ export function ConfirmationView() {
     inFlight.current = request;
     setBusy(true);
     setMessage("");
-    const result = await bookingRequest<Confirmation>(report ? "report" : "confirm", {}, token);
+    const result = await bookingRequest<Confirmation>(operation, {}, token);
     if (inFlight.current !== request || window.location.hash.slice(1) !== token) return;
+    setConfirmingCancel(false);
     if (result.ok) {
+      displayedToken.current = token;
       setBooking(result.data);
-      setDuePassed(Boolean(result.data.dueAt && Date.parse(result.data.dueAt) <= Date.now()));
     } else {
-      setMessage(result.message);
+      // After a lost response the old account or actions may no longer be valid.
+      displayedToken.current = null;
+      setBooking(undefined);
+      setMessage(operation === "cancel" && result.code === "unavailable"
+        ? "취소 결과를 확인하지 못했어요. 예약 상태를 다시 확인해 주세요."
+        : result.message);
     }
     inFlight.current = null;
     setBusy(false);
@@ -51,6 +60,8 @@ export function ConfirmationView() {
     void load();
     function onLinkChange() {
       inFlight.current = null;
+      displayedToken.current = null;
+      setConfirmingCancel(false);
       setBooking(undefined);
       setCopied(false);
       void load();
@@ -60,14 +71,27 @@ export function ConfirmationView() {
   }, [load]);
 
   useEffect(() => {
-    if (!booking?.account || !booking.dueAt || duePassed) return;
-    const ms = Math.max(0, Date.parse(booking.dueAt) - Date.now());
+    if (!booking) return;
+    // An unreported transfer expires no later than the visit. Refresh using DB-relative time.
+    const deadline = booking.account ? booking.dueAt : booking.cancelBefore;
+    if (!deadline) return;
+    const ms = Date.parse(deadline) - Date.parse(booking.serverNow);
+    if (!Number.isFinite(ms)) return;
     const timer = window.setTimeout(() => {
-      setDuePassed(true);
-      void load();
-    }, ms);
+      if (!inFlight.current) {
+        setBooking(undefined);
+        void load();
+      }
+    }, Math.min(Math.max(1, ms), 2_147_483_647));
     return () => window.clearTimeout(timer);
-  }, [booking, duePassed, load]);
+  }, [booking, load]);
+
+  useEffect(() => {
+    if (confirmingCancel) {
+      keepButton.current?.focus({ preventScroll: true });
+      keepButton.current?.scrollIntoView({ block: "center" });
+    }
+  }, [confirmingCancel]);
 
   const reported = booking?.status === "pending_deposit" && booking.depositStatus === "reported";
   const canReport = booking?.canReport ?? (booking?.depositStatus === "awaiting_transfer" && booking.followup === "none"
@@ -90,7 +114,9 @@ export function ConfirmationView() {
               <div><dt>총 금액</dt><dd>{won(booking.price)}</dd></div>
               {booking.deposit > 0 && <div><dt>예약금</dt><dd>{won(booking.deposit)}</dd></div>}
             </dl>
-            {booking.account && !duePassed && (
+            {booking.cancelResult === "cancelled" && <p role="status">예약을 취소했어요.</p>}
+            {booking.cancelResult === "already_cancelled" && <p role="status">이미 취소된 예약이에요.</p>}
+            {booking.account && (
               <section className={styles.content}>
                 <h2 className="font-bold text-pine">입금 안내</h2>
                 <dl className={styles.details}>
@@ -101,20 +127,43 @@ export function ConfirmationView() {
                 <p>이체 후 기한 안에 이체 사실을 알려 주세요. 사업자의 확인 후 예약이 확정됩니다.</p>
               </section>
             )}
-            {booking.account && duePassed && <p>입금 안내 기한이 지났어요. 예약 상태를 다시 확인해 주세요.</p>}
             {reported && <p>이체 신고가 접수됐어요. 사업자가 확인할 때까지 방문 시간은 유지됩니다.</p>}
             {booking.status === "expired" && (
               <p>신고 기한이 지나 방문 시간은 해제됐어요.{canReport && " 이미 이체했다면 아래에서 이체 사실을 알려 주세요."}</p>
             )}
-            {booking.followup === "review_needed" && <p>별도 확인이 필요한 이체 기록을 남겼어요. 예약 상태와 방문 시간은 바뀌지 않습니다.</p>}
+            {booking.followup === "review_needed" && <p>사업자의 입금 내역 확인이 필요해요. 이체 사실을 알려도 예약은 복원되지 않아요.</p>}
             {canReport && (
-              <button className="auth-button" type="button" disabled={busy} onClick={() => void load(true)}>
+              <button className="auth-button" type="button" disabled={busy || confirmingCancel} onClick={() => void load("report")}>
                 {busy ? "처리 중…" : "이체 사실 알리기"}
               </button>
             )}
             {booking.deposit > 0 && booking.depositPolicy && <p className="whitespace-pre-wrap text-muted">{booking.depositPolicy}</p>}
             {booking.cancellationPolicy && <p className="whitespace-pre-wrap text-muted">{booking.cancellationPolicy}</p>}
-            <p className="text-sm text-muted">예약 상태를 다시 보려면 이 링크를 보관하세요. 링크를 받은 사람도 예약 정보를 볼 수 있어요.</p>
+            {booking.deposit > 0 && (
+              <p>예약금은 자동 환불되지 않아요. 환불 여부와 금액은 사업자가 확인하고 별도로 처리해요.</p>
+            )}
+            {booking.cancelBefore ? (
+              <section className={styles.section} aria-label="예약 취소">
+                <p>{booking.cancelBefore === booking.startsAt ? "예약 시작" : seoulDateTime(booking.cancelBefore)} 전까지 직접 취소할 수 있어요.</p>
+                {confirmingCancel ? (
+                  <>
+                    <p role="alert">예약을 취소할까요? 취소하면 다른 고객이 이 시간을 예약할 수 있어요.</p>
+                    <button ref={keepButton} type="button" className={styles.time} disabled={busy} onClick={() => setConfirmingCancel(false)}>예약 유지</button>
+                    <button type="button" className="auth-button" disabled={busy} onClick={() => void load("cancel")}>
+                      {busy ? "처리 중…" : "취소 확정"}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className={styles.time} disabled={busy} onClick={() => setConfirmingCancel(true)}>예약 취소하기</button>
+                )}
+              </section>
+            ) : booking.status !== "cancelled" && (
+              <p role="status">
+                {booking.status === "confirmed" || booking.status === "pending_deposit"
+                  ? "직접 취소 기한이 지났어요." : "종료된 예약은 직접 취소할 수 없어요."} 사업자에게 문의해 주세요.
+              </p>
+            )}
+            <p className="text-sm text-muted">이 링크로 예약을 조회하고 기한 내에 취소할 수 있어요. 다른 사람에게 공유하지 마세요.</p>
             <button type="button" className="text-link" onClick={async () => {
               try {
                 await navigator.clipboard.writeText(window.location.href);

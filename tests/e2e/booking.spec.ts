@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
-import { bookingById, bookingsOf, eventTypes, slotsOf } from "./support/tenant";
+import { bookingById, bookingsOf, createTenant, eventTypes, slotsOf } from "./support/tenant";
 import {
   bookAsCustomer, bookingOf, confirmationToken, fakeCustomer, fillCustomer, openBooking, pickSlot,
   seoulMs, slotRun, submitButton,
@@ -443,4 +443,69 @@ test("E2E-15 · 규격 외 HTTP 200 뒤 같은 요청으로 예약 복구 (NET-0
   expect(await slotsOf(recovered.id)).toEqual(slotRun(day, "10:00", 3));
   expect(await eventTypes(recovered.id)).toEqual(["created"]);
   expect(await page.evaluate((key) => sessionStorage.getItem(key) === null, key), "확인 후 진행 기록 제거").toBe(true);
+});
+
+test("E2E-16 WEB-07 · 고객 취소 확인, 같은 시간 재예약과 옛 화면 중복 취소", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const page = await open();
+  const slot = { service: tenantA.free, day, time: "10:00" };
+  const { customer, confirmationUrl } = await bookAsCustomer(page, tenantA, slot);
+  const booking = await bookingOf(tenantA, customer.name);
+  const token = confirmationToken(page);
+  const stale = await open();
+  await stale.goto(confirmationUrl);
+  const start = (tab: Page) => tab.getByRole("button", { name: "예약 취소하기", exact: true });
+  const finish = (tab: Page) => tab.getByRole("button", { name: "취소 확정", exact: true });
+  await start(stale).click();
+  await expect(finish(stale)).toBeVisible();
+  const response = await page.request.get("/api/booking/cancel", {
+    headers: { Authorization: `Bearer ${token}`, Origin: new URL(confirmationUrl).origin },
+  });
+  expect(response.status()).toBe(405);
+  await start(page).click();
+  await page.getByRole("button", { name: "예약 유지" }).click();
+  await expect(finish(page)).toHaveCount(0);
+  expect(await eventTypes(booking.id)).toEqual(["created"]);
+  expect(await slotsOf(booking.id)).toEqual(slotRun(day, "10:00", 3));
+
+  await start(page).click();
+  const sent = page.waitForRequest("**/api/booking/cancel");
+  await finish(page).click();
+  const request = await sent;
+  expect(request.method()).toBe("POST");
+  expect(request.headers().authorization === `Bearer ${token}`).toBe(true);
+  expect(request.postData()).toBe("{}");
+  await expect(page.getByRole("status")).toContainText("예약을 취소했어요.");
+  await expect(page.getByRole("heading", { level: 1, name: "예약 취소" })).toBeVisible();
+  await expect(start(page)).toHaveCount(0);
+  expect(await slotsOf(booking.id)).toEqual([]);
+
+  const replacement = await bookAsCustomer(await open(), tenantA, slot);
+  const other = await bookingOf(tenantA, replacement.customer.name);
+  await finish(stale).click();
+  await expect(stale.getByRole("status")).toContainText("이미 취소된 예약이에요.");
+  expect(await slotsOf(other.id)).toEqual(slotRun(day, "10:00", 3));
+  expect(await eventTypes(other.id)).toEqual(["created"]);
+  expect(await eventTypes(booking.id)).toEqual(["created", "cancelled"]);
+  const owner = await open(tenantA.cookies);
+  await owner.goto("/dashboard/notifications");
+  await expect(owner.locator(`a[href="/dashboard/schedule/${booking.id}"]`, { hasText: "고객 예약 취소" })).toHaveCount(1);
+});
+
+test("E2E-17 WEB-07 · 마감된 확정 예약은 문의 안내, 잘못된 링크와 직접 POST는 변경 없음", async ({ open }, testInfo) => {
+  const shop = await createTenant(`closed${testInfo.workerIndex}`, 5760);
+  const page = await open();
+  const { customer, token } = await bookAsCustomer(page, shop, { service: shop.free, day: shop.claimDay(), time: "10:00" });
+  await expect(page.getByRole("status")).toContainText("사업자에게 문의해 주세요.");
+  await expect(page.getByRole("button", { name: "예약 취소하기" })).toHaveCount(0);
+  const cancel = (credential: string) => page.request.post("/api/booking/cancel", {
+    headers: { Authorization: `Bearer ${credential}`, Origin: new URL(page.url()).origin }, data: {},
+  });
+  expect((await cancel("0".repeat(64))).status()).toBe(404);
+  const closed = await cancel(token);
+  expect((await closed.json()).cancelResult).toBe("closed");
+  const booking = await bookingOf(shop, customer.name);
+  expect(booking.status).toBe("confirmed");
+  expect(await slotsOf(booking.id)).toHaveLength(3);
+  expect(await eventTypes(booking.id)).toEqual(["created"]);
 });

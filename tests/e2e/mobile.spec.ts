@@ -81,3 +81,39 @@ test("E2E-13 · 모바일 화면의 예약 → 이체 신고 → 사업자 승�
   await owner.reload();
   await expect(owner.getByText("확인됨")).toBeVisible();
 });
+
+test("E2E-18 WEB-07 · 입금 신고 후 취소 응답 유실과 링크 재확인", async ({ open, tenantA }) => {
+  const customer = fakeCustomer();
+  const page = await open();
+  await openBooking(page, tenantA);
+  await pickSlot(page, { service: tenantA.paid, day: tenantA.claimDay(), time: "14:00" });
+  await fillCustomer(page, customer);
+  await submitButton(page, tenantA.paid).tap();
+  await page.getByRole("button", { name: "이체 사실 알리기" }).tap();
+  await expect(page.getByRole("heading", { level: 1, name: "사업자 입금 확인 대기" })).toBeVisible();
+  const booking = await bookingOf(tenantA, customer.name);
+  const start = page.getByRole("button", { name: "예약 취소하기" });
+  await expectTappable(start);
+  await start.tap();
+  await expect(page.getByText(/예약금은 자동 환불되지 않아요/)).toBeVisible();
+  const submit = page.getByRole("button", { name: "취소 확정" });
+  await expectMobileLayout(page);
+  await expect(page.getByRole("button", { name: "예약 유지" })).toBeFocused();
+  await expectTappable(submit);
+  await page.route("**/api/booking/cancel", async (route) => {
+    await route.fetch();
+    await route.abort("failed");
+  });
+  await submit.tap();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("취소 결과를 확인하지 못했어요.");
+  await expect(start).toHaveCount(0);
+  await page.getByRole("button", { name: "예약 상태 다시 확인" }).tap();
+  await expect(page.getByRole("heading", { level: 1, name: "예약 취소" })).toBeVisible();
+  await expect(start).toHaveCount(0);
+  await expectMobileLayout(page);
+  expect(await bookingById(booking.id)).toMatchObject({
+    status: "cancelled", deposit_status: "reported", money_followup_status: "review_needed",
+  });
+  expect(await slotsOf(booking.id)).toEqual([]);
+  expect(await eventTypes(booking.id)).toEqual(["created", "deposit_reported", "cancelled"]);
+});

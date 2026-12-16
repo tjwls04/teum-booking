@@ -2,7 +2,7 @@
 
 ## 개발 DB 준비
 
-1. 발표에 사용할 **개발 또는 데모 전용 Supabase 프로젝트**를 확인한다. 새 프로젝트에서는 저장소의 R2, R4~R9 마이그레이션을 파일명 순서대로 적용한다. R8까지 적용된 프로젝트에는 `20261127090000_r9_deploy_hardening.sql`만 적용한다. R9 앱은 새 예약 요청 제한 RPC를 사용하므로 **DB 적용이 앱 배포보다 먼저**다.
+1. 발표에 사용할 **개발 또는 데모 전용 Supabase 프로젝트**를 확인한다. 새 프로젝트에서는 저장소의 R2, R4~R9 마이그레이션을 파일명 순서대로 적용한다. R8까지 적용된 프로젝트에는 `20261127090000_r9_deploy_hardening.sql`만 적용한다. R9 앱은 새 예약 요청 제한 RPC를 사용하므로 **DB 적용이 앱 배포보다 먼저**다. 고객 직접 취소(S6-2)를 포함한 앱도 같다. `20261217010000_customer_cancel.sql`을 먼저 적용하지 않으면 확인 화면이 모든 활성 예약에 취소 기한이 지났다고 잘못 안내하고 취소 요청은 실패한다.
 2. SQL Editor를 사용하면 마이그레이션 파일 하나를 하나의 트랜잭션으로 실행한다. R9는 90일을 넘는 기존 샵 설정을 90일로 제한하고 해당 샵의 정책 revision을 올린다. 기존에 생성된 예약은 유지된다. [R9 마이그레이션](../supabase/migrations/20261127090000_r9_deploy_hardening.sql)
 3. 격리된 개발 DB에서 `supabase/verify/`의 R2, R4~R9 검증 SQL을 파일별로 실행한다. 검증 데이터는 롤백된다. R3 인증의 SMTP와 실제 메일 확인은 HTTPS 앱 연결 후에 한다. [R9 검증 SQL](../supabase/verify/r9_deploy_hardening.sql)
 4. SQL Editor에서 직접 적용한 변경은 CLI 이력에 자동 기록되지 않는다. 데모 프로젝트 ref를 확인해 CLI를 연결한 뒤 `supabase migration list`의 Local/Remote와 실제 스키마를 대조한다. 본문이 실제로 적용된 로컬 파일의 버전만 `supabase migration repair <버전> --status applied`로 기록한 뒤 다시 조회한다. R3는 SQL 파일이 없으므로 별도 버전을 만들지 않는다. 이력·스키마 차이가 남으면 `db push` 전에 확인한다. [Supabase CLI 마이그레이션 이력](https://supabase.com/docs/reference/cli/supabase-migration-repair)

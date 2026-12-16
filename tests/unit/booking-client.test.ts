@@ -17,6 +17,14 @@ function respond(body: unknown, status = 200) {
 describe("bookingRequest", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each([{}, null, { status: "confirmed", cancelResult: "cancelled" }, { status: "cancelled" }])(
+    "취소 응답이 누락되거나 모순되면 성공으로 처리하지 않는다 (%j)",
+    async (body) => {
+      respond(body);
+      expect(await bookingRequest("cancel", {})).toEqual(unavailable);
+    },
+  );
+
   it.each([true, false])("예약 생성 결과 created=%s를 성공 응답으로 전달한다", async (created) => {
     respond({ created });
     expect(await bookingRequest("create", {})).toEqual({ ok: true, data: { created } });

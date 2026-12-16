@@ -3,8 +3,9 @@ import { isUuid } from "../dashboard/settings";
 export const notificationLabels = {
   created: "신규 예약",
   deposit_reported: "고객 입금 신고",
+  cancelled: "고객 예약 취소",
   expired: "예약 만료",
-  deposit_reported_late: "늦은 입금 신고",
+  deposit_reported_late: "예약 종료 후 입금 신고",
   deposit_delayed: "입금 확인 지연",
   today: "당일 예약 안내",
 } as const;

@@ -305,19 +305,19 @@ async function depositState(db, id, status, deposit, followup, events) {
     from public.bookings where id='${id}'`);
 }
 
-for (const action of ["confirm", "report", "cancel"]) {
+for (const action of ["confirm", "report", "cancel", "customer"]) {
   test(`PAY-07 · ${action} 대기 중 기한 경과`, async () => {
     await scenario(async (db) => {
       const request = db.online("10:00", { service: db.ids.f });
       const id = await create(db, request);
-      const [holder, actor] = await db.connect(["postgres", action === "report" ? "service_role" : "a"]);
+      const [holder, actor] = await db.connect(["postgres", ["report","customer"].includes(action) ? "service_role" : "a"]);
       const clock = await arm(db, id);
       const lock = `select 1 from public.shops where id='${db.ids.a}' for update`;
       assert.equal(await holder.query(lock), "1");
       actor.start(
         action === "report"
           ? `select public.r5_confirmation('${request.token}',true)->>'status'`
-          : clock[action],
+          : action === "customer" ? customerCancel(request).sql : clock[action],
       );
       await db.blocked(holder, [actor]);
       await clock.before();
@@ -325,7 +325,7 @@ for (const action of ["confirm", "report", "cancel"]) {
       await holder.query("commit");
       assert.equal(
         await actor.finish(),
-        { confirm: "r7_stale", report: "expired", cancel: "r6_stale" }[action],
+        { confirm: "r7_stale", report: "expired", cancel: "r6_stale", customer: "closed" }[action],
       );
 
       // No confirmation/detail RPC here: reading through those can itself expire the hold.
@@ -579,5 +579,81 @@ test("DATA-01 · 대조 쿼리가 어긋난 원장을 검출", async () => {
       await c.close();
     }
     await db.check(clean); // Every control rolled back.
+  });
+});
+
+function customerCancel(request) {
+  return { role: "service_role", sql: `select public.customer_cancel('${request.token}')->>'cancelResult'` };
+}
+
+for (const [first, next, results, deposit, events] of [
+  ["customer", "customer", ["cancelled", "already_cancelled"], "awaiting_transfer", ["cancelled"]],
+  ["customer", "owner", ["cancelled", "r6_stale"], "awaiting_transfer", ["cancelled"]],
+  ["owner", "customer", ["ok", "already_cancelled"], "awaiting_transfer", ["cancelled"]],
+  ["customer", "approve", ["cancelled", "r7_stale"], "awaiting_transfer", ["cancelled"]],
+  ["approve", "customer", ["deposit_verified", "closed"], "verified", ["deposit_verified"]],
+  ["customer", "report", ["cancelled", "cancelled"], "awaiting_transfer", ["cancelled", "deposit_reported_late"]],
+  ["report", "customer", ["pending_deposit", "cancelled"], "reported", ["cancelled", "deposit_reported"]],
+]) {
+  test(`WEB-07 · ${first} 선점 → ${next}`, async () => {
+    await scenario(async (db) => {
+      // Approval changes eligibility while the customer waits for the shop lock.
+      await db.query(`update public.shops set cancellation_notice_minutes=5760 where id='${db.ids.a}'`);
+      const request = db.online("10:00", { service: db.ids.f });
+      const id = await create(db, request);
+      const actions = {
+        customer: customerCancel(request),
+        owner: change(db, id, "cancel"),
+        approve: { role: "a", sql: `select public.r7_record('${db.ids.a}','${id}',1,'confirm',5000,null,true,'${randomUUID()}')` },
+        report: { role: "service_role", sql: `select public.r5_confirmation('${request.token}',true)->>'status'` },
+      };
+      assert.deepEqual(await db.ordered(actions[first], actions[next]), results);
+      const confirmed = first === "approve";
+      await db.expect(`select status='${confirmed ? "confirmed" : "cancelled"}' and deposit_status='${deposit}'
+        and money_followup_status='${confirmed ? "none" : "review_needed"}' and revision=${1 + events.length}
+        and (select array_agg(event_type order by event_type) from public.booking_events
+          where booking_id='${id}' and event_type<>'created')=array[${events.map((e) => `'${e}'`)}]::text[]
+        from public.bookings where id='${id}'`);
+      await db.check({
+        slots: confirmed ? 3 : 0, events: 1 + events.length,
+        notices: confirmed || first === "owner" ? 1 : 1 + events.length,
+      });
+    });
+  });
+}
+
+test("WEB-07 · 만료 배치가 먼저 점유 해제 후 대기 중인 고객 취소", async () => {
+  await scenario(async (db) => {
+    const request = db.online("10:00", { service: db.ids.f });
+    const id = await create(db, request);
+    const [batch, customer] = await db.connect(["batch", "service_role"]);
+    const clock = await arm(db, id);
+    await clock.after();
+    await dedicated(db, batch);
+    assert.equal(await batch.query("select r7_private.expire_due()"), "1");
+    customer.start(customerCancel(request).sql);
+    await db.blocked(batch, [customer]);
+    await batch.query("commit");
+    assert.equal(await customer.finish(), "closed");
+    await depositState(db, id, "expired", "awaiting_transfer", "none", ["expired"]);
+    await db.check({ slots: 0, events: 2, notices: 2 });
+  });
+});
+
+test("WEB-07 · 재예약이 샵 잠금을 보유한 동안 과거 취소와 생성 재시도", async () => {
+  await scenario(async (db) => {
+    const old = db.online("10:00");
+    const replacement = db.online("10:00", { service: db.ids.f });
+    await create(db, old);
+    assert.equal(await db.execute(customerCancel(old)), "cancelled");
+    const [writer, cancel, createAgain] = await db.connect(["service_role", "service_role", "service_role"]);
+    assert.equal(await writer.query(replacement.sql), "true");
+    cancel.start(customerCancel(old).sql);
+    createAgain.start(old.sql);
+    await db.blocked(writer, [cancel, createAgain]);
+    await writer.query("commit");
+    assert.deepEqual(await Promise.all([cancel.finish(), createAgain.finish()]), ["already_cancelled", "false"]);
+    await db.expect(`select status='pending_deposit' and revision=1 from public.bookings where ${db.match(replacement)}`);
+    await db.check({ bookings: 2, slots: 3, events: 3, notices: 3 });
   });
 });

@@ -40,6 +40,7 @@ const slots = ["2026-12-20T01:15:00+00:00", "2026-12-20T01:30:00+00:00"];
 const confirmation = {
   shopName: "샵", serviceName: "커트", startsAt: slots[0], endsAt: "2026-12-20T01:45:00+00:00",
   status: "confirmed", depositStatus: "not_required", followup: "none", price: 30000, deposit: 0,
+  serverNow: "2026-12-16T01:00:00Z", cancelBefore: "2026-12-19T01:15:00Z", cancelResult: null,
   dueAt: null, cancellationPolicy: "하루 전까지", depositPolicy: "", phoneLast4: "5678", canReport: false, account: null,
 } satisfies Confirmation;
 const reported = {
@@ -48,7 +49,7 @@ const reported = {
 } satisfies Confirmation;
 const operationRpc = new Map([
   ["catalog", "r5_catalog"], ["slots", "r5_slots"], ["create", "r5_create"],
-  ["confirm", "r5_confirmation"], ["report", "r5_confirmation"],
+  ["cancel", "customer_cancel"], ["confirm", "r5_confirmation"], ["report", "r5_confirmation"],
 ]);
 
 type Init = { headers?: Record<string, string | null>; body?: BodyInit | object | null; token?: string | null };
@@ -88,6 +89,7 @@ function database(admission: unknown = "allowed", result?: { data: unknown; erro
       case "r5_catalog": return { data: catalog, error: null };
       case "r5_slots": return { data: slots, error: null };
       case "r5_create": return result ?? { data: { created: true }, error: null };
+      case "customer_cancel": return result;
       case "r5_confirmation": return result ?? { data: args.p_report ? reported : confirmation, error: null };
       default: throw new Error(`예상하지 않은 RPC: ${name}`);
     }
@@ -350,7 +352,7 @@ describe("confirm / report", () => {
     expect(dbCalls()).toEqual([["r5_confirmation", { p_token_hash: hashToken(token), p_report: report }]]);
   });
 
-  it.each(["confirm", "report"])("%s는 토큰이 없으면 400이다", async (operation) => {
+  it.each(["confirm", "report", "cancel"])("%s는 토큰이 없으면 400이다", async (operation) => {
     expect((await call(operation, { token: null })).status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -450,5 +452,32 @@ describe("DB 오류 변환", () => {
       throw new Error("예약 서버 설정을 확인해 주세요.");
     });
     expect((await call("catalog", { body: { slug: "my-shop" } })).status).toBe(503);
+  });
+});
+
+describe("WEB-07 고객 직접 취소", () => {
+  it("이체 신고와 같은 제한을 거쳐 확인 링크 해시만 취소 RPC에 전달한다", async () => {
+    const data = { ...confirmation, status: "cancelled", cancelBefore: null, cancelResult: "cancelled" };
+    database("allowed", { data, error: null });
+    const response = await call("cancel");
+    expect(response.status).toBe(200);
+    expect(await json(response)).toEqual(data);
+    expect(rpc.mock.calls).toEqual([
+      ["r9_allow_booking", { p_operation: "report", p_slug: null, p_client: null, p_token_hash: hashToken(token) }],
+      ["customer_cancel", { p_token_hash: hashToken(token) }],
+    ]);
+  });
+
+  it("다른 예약 지정, 잘못된 토큰과 교차 출처는 거부한다", async () => {
+    expect((await call("cancel", { body: { bookingId: key } })).status).toBe(400);
+    expect((await call("cancel", { token: "bad" })).status).toBe(400);
+    expect((await call("cancel", { headers: { origin: "https://other.example" } })).status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([["missing", 404], ["limited", 429]] as const)("허용량 판정 %s이면 쓰지 않는다", async (code, status) => {
+    database(code);
+    expect((await call("cancel")).status).toBe(status);
+    expect(dbCalls()).toEqual([]);
   });
 });

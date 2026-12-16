@@ -126,7 +126,7 @@ const periods = weekdays.flatMap((iso_weekday) => [
 ]);
 
 /** 새 사업자 계정·샵·시술을 만든다. 모든 이름은 실행 접두사를 가져 정리 대상이 한정된다. */
-export async function createTenant(label: string): Promise<Tenant> {
+export async function createTenant(label: string, cancellationMinutes = 0): Promise<Tenant> {
   const id = `e2e-${runId}-${label}`;
   const email = `${id}@${emailDomain}`;
   const password = `E2e-${randomBytes(12).toString("hex")}`;
@@ -145,9 +145,9 @@ export async function createTenant(label: string): Promise<Tenant> {
       p_revision: await revision(client, shopId),
       p_notice: 120,
       p_window: 60,
-      p_cancellation_notice: 0,
+      p_cancellation_notice: cancellationMinutes,
       p_report: 60,
-      p_cancellation_policy: "E2E 취소 안내: 예약 시작 전까지 취소할 수 있어요.",
+      p_cancellation_policy: cancellationMinutes ? "샵 문의" : "E2E 취소 안내: 예약 시작 전까지 취소할 수 있어요.",
       p_deposit_policy: "E2E 예약금 안내: 이체 후 이체 사실을 알려 주세요.",
       p_bank: "E2E은행",
       p_account_number: "000-000-000000",

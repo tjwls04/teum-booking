@@ -22,7 +22,7 @@ export const moneyEventLabels: Record<string, string> = {
   manual_refund_recorded: "수동 환불 기록",
   no_refund_recorded: "환불 없이 처리한 기록",
   deposit_reported: "고객 이체 신고",
-  deposit_reported_late: "기한 이후 고객 이체 신고",
+  deposit_reported_late: "예약 종료 후 고객 이체 신고",
   expired: "예약 만료",
   cancelled: "예약 취소",
 };

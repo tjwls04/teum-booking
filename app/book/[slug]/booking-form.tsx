@@ -214,7 +214,12 @@ export function BookingForm({ slug }: { slug: string }) {
                       <p className="whitespace-pre-wrap text-muted">{catalog.depositPolicy}</p>
                     </>
                   )}
-                  <p className="text-muted">{catalog.cancellationMinutes === 0 ? "예약 시작 전까지 취소 가능" : `예약 시작 ${catalog.cancellationMinutes}분 전까지 취소 가능`}</p>
+                  <p className="text-muted">
+                    {service.deposit > 0 && "입금 대기 중에는 예약 시작 전까지 직접 취소할 수 있어요. "}
+                    {catalog.cancellationMinutes === 0
+                      ? "확정 예약은 시작 전까지 직접 취소할 수 있어요."
+                      : `확정 예약은 시작 ${catalog.cancellationMinutes}분 전부터 직접 취소할 수 없어요.`}
+                  </p>
                   {catalog.cancellationPolicy && <p className="whitespace-pre-wrap text-muted">{catalog.cancellationPolicy}</p>}
                 </fieldset>
                 <fieldset className={styles.section}>
