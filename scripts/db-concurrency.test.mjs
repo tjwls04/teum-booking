@@ -360,6 +360,9 @@ for (const action of ["confirm", "report", "cancel"]) {
 // expire_due() is global. Prove a dedicated local DB in the very snapshot the batch will use.
 // Reject any other shop, installed scheduler, or unidentified DB client/worker. The image
 // starts a cron launcher even without an installed cron extension.
+// An autovacuum worker is a server-internal maintenance process with no role and no application
+// name. It cannot create shops or call expire_due(), and CI observed one right after test data was
+// committed. Any other internal or client process stays rejected.
 // Fail closed: when this cannot be proven, never run expire_due() and fail the test (no skip),
 // because a skipped required check must not look like success.
 // Isolation differs from production on purpose: the scheduled job runs at READ COMMITTED, but the
@@ -372,6 +375,7 @@ async function dedicated(db, batch) {
   const known = `application_name='${db.run}'
         or (backend_type='pg_cron launcher' and application_name='pg_cron scheduler')
         or (backend_type like 'pg_net % worker' and application_name like 'pg_net %')
+        or (backend_type='autovacuum worker' and usename is null and application_name='')
         or (backend_type='client backend' and (
           (usename='authenticator' and application_name like 'PostgREST %' and state='idle')
           or (usename='supabase_admin' and application_name in ('supabase_mt_realtime','cluster_node_realtime@127.0.0.1'))
