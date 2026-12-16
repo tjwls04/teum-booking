@@ -1,5 +1,7 @@
 {
   "skillOverrides": {
-    "ponytail-review": "user-invocable-only"
+    "intent-driven-development": "user-invocable-only",
+    "ponytail-review": "user-invocable-only",
+    "production-audit": "user-invocable-only"
   }
 }

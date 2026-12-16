@@ -1,0 +1,5 @@
+interface:
+  display_name: "Intent-Driven Development"
+  short_description: "Turn a risky request into verifiable acceptance criteria"
+policy:
+  allow_implicit_invocation: false

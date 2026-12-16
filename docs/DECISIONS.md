@@ -59,3 +59,14 @@
 - ECC의 `tdd-workflow`는 단계별 자동 커밋을 요구하고, `security-review`는 Claude Code의 같은 이름 내장 명령을 대체하며, `postgres-patterns`는 현재의 UUID 키와 맞지 않아 제외했다. 세션을 자동 기록하는 훅도 제외했다.
 - 2단계 후보는 ECC의 `intent-driven-development`와 `production-audit`다. 별도 승인 후 시험하고 기존 절차보다 나은 점이 없으면 도입하지 않는다.
 - 네 저장소에서 PostgreSQL 동시성 테스트를 작성하는 절차는 찾지 못했다. 재실행 가능한 동시성 테스트는 별도 작업으로 다룬다.
+
+## 2026-12-16 · S3-4G ECC 스킬 두 개 도입
+
+사용자가 S3-4A의 2단계 후보를 승인했다. affaan-m/ECC 커밋 `bf100d562a6643406a67a0ec3c63a6b68058112f`에서 `intent-driven-development`와 `production-audit`만 복사했다.
+
+- 목적: 위험이 큰 변경의 승인 기준을 검증 가능한 형태로 정리하고(`intent-driven-development`), 출시 전에 로컬 근거로 위험을 점검한다(`production-audit`).
+- 재검토 결과: 두 스킬 모두 `SKILL.md` 한 파일이며 실행 스크립트, 훅, MCP, 다른 스킬에 대한 의존이 없다. `production-audit`의 "See Also"에 적힌 스킬은 설치하지 않았고 건너뛴다. 원문의 SHA-256은 S3-4A에서 기록한 값과 같았다.
+- 도입 조건: 두 스킬 모두 자동 호출을 막고 사용자가 직접 호출할 때만 쓴다. Claude Code는 `.claude/settings.json`, Codex는 `agents/openai.yaml`로 막는다.
+- 원문과 다르게 정한 점: `intent-driven-development`는 승인 없이 구현을 계속하지 않는다. `production-audit`의 점수는 참고만 하고 출시 차단·출시 전·출시 후로 분류하며, 배포 URL·외부 스캐너·운영 DB 접근은 승인 없이 하지 않는다. 상세는 [AI_WORKFLOW.md](AI_WORKFLOW.md)의 우선 규칙에 있다.
+- 보류한 것: ECC의 다른 스킬, 플러그인, 훅은 도입하지 않았다. 앞서 적은 "기존 절차보다 나은 점이 없으면 도입하지 않는다"는 조건은 실제 사용 후에 판단하며, 도움이 없으면 제거한다.
+- AGENTS.md는 바꾸지 않았다. 기존 지침과 AI_WORKFLOW.md의 우선 규칙으로 충분하다.

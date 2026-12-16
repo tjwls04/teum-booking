@@ -385,3 +385,50 @@ AGENTS.md에 스킬 사용 시점과 우선순위를 두 줄로 추가했고, AI
 - Claude Code에서 `ponytail-review`는 모델의 Skill 호출이 `skillOverrides` 설정으로 거절됐고, 사용자가 직접 입력한 `/ponytail-review`는 로드에 성공했다.
 - 미검증: Codex의 자동 호출 차단, Cursor 자체 에이전트의 중복 표시, 실제 테스트 구현과 실행, 내장 `/code-review`·`/security-review` 설명 유지.
 - 이 검증 과정에서 서비스 코드, SQL, DB는 변경하지 않았고 DB에도 접속하지 않았다.
+
+## 2026-12-16 · S3-4G ECC 스킬 두 개 도입
+
+목적: S3-4A의 2단계 후보인 `intent-driven-development`와 `production-audit`을 프로젝트 단위로 도입했다.
+
+### 출처와 재검토
+
+- 출처: affaan-m/ECC `bf100d562a6643406a67a0ec3c63a6b68058112f`, MIT. 해당 커밋의 `SKILL.md` 두 개와 `LICENSE`만 내려받았다. 두 스킬 폴더에는 `SKILL.md` 한 파일뿐이다.
+- 원문 전체를 읽었다. 스크립트, 훅, MCP, 설치 지시가 없고 다른 스킬에 의존하지 않는다. `production-audit`은 원문에서 로컬 근거만 쓰고 외부 서비스나 `npx` 실행을 하지 않도록 정하고 있다. 배포 URL 점검은 원문이 허용하므로 승인 뒤에만 하도록 우선 규칙을 추가했다.
+- 두 스킬 모두 독립적으로 쓸 수 있어 보류한 스킬은 없다.
+
+### 변경
+
+- 신규: `.agents/skills/{intent-driven-development,production-audit}/`(SKILL.md, LICENSE, 프로젝트가 추가한 `agents/openai.yaml`), `.claude/skills/`의 링크 2개.
+- 수정: `.claude/settings.json`에 두 스킬을 `user-invocable-only`로 추가하고 기존 `ponytail-review` 항목은 그대로 뒀다. `docs/AI_WORKFLOW.md`(작업 흐름 연결, 스킬 표, 우선 규칙), `docs/DECISIONS.md`, `docs/WORKLOG.md`.
+- 변경 없음: AGENTS.md, 서비스 코드, SQL, 패키지, 환경변수, 전역 설정, Knowledge Base, 기존 스킬.
+
+### 검증
+
+- 확인함: 원문 SHA-256이 S3-4A 기록과 같고 설치본과도 일치한다. 라이선스 파일, 심볼릭 링크 해석, 설정 파일 형식, `agents/openai.yaml`의 자동 호출 차단 항목을 확인했다.
+- 미확인: 두 스킬의 실제 호출과 우선 규칙의 적용, Claude Code·Codex·Cursor에서의 인식, Codex 자동 호출 차단.
+- 이번 작업에서는 commit, push, 배포, DB 접속을 하지 않았다.
+
+## 2026-12-16 · S3-4H ECC 스킬 두 개 작동 검증
+
+목적: S3-4G에서 도입한 `intent-driven-development`와 `production-audit`의 실제 동작을 확인하고 도입을 마무리했다.
+
+### 검증 결과
+
+- 확인함(Claude Code): 두 스킬을 사용자가 직접 호출(`/intent-driven-development`, `/production-audit`)해 SKILL.md 본문이 로드됐다. 호출 전에는 `skillOverrides` 때문에 세션 스킬 목록에 없었고, 파일을 읽는 것만으로는 로드로 보지 않았다.
+- 확인함(Codex): 두 SKILL.md를 직접 읽고 지침을 적용했다.
+- 미검증: Codex의 자동 호출 차단 동작과 내부 호출 방식.
+- 미실행: 실제 `production-audit` 감사, 가상 요구사항(준비시간에서만 겹치는 동시 예약)의 구현과 테스트. 이 작업에서 DB에 접속하지 않았다.
+
+### 사례와 보완
+
+- `/intent-driven-development`로 가상 요구사항을 정리할 때 Claude가 "준비시간 겹침을 허용할지"를 미확정 차단 결정(B1)으로 판단하고 사용자에게 물었다. 실제로는 [BOOKING_RULES.md](BOOKING_RULES.md)가 점유 구간을 `[시작, 시술 종료 + 준비시간)`으로 이미 확정하고 있었다. Claude는 PRD와 마이그레이션만 확인하고 BOOKING_RULES를 읽지 않았다.
+- 사용자가 B1을 거절(점유로 보아 거절)로 확인했고, 새 정책이 아니라 기존 확정 사항이다.
+- 보완: [AI_WORKFLOW.md](AI_WORKFLOW.md)에 PRD·BOOKING_RULES·DECISIONS에서 확정된 사항은 재질문하지 않고 문서 충돌과 실제 미확정 사항만 묻는다는 원칙을 추가했다. `production-audit` 점수는 참고용이며 최종 결과는 출시 차단/출시 전/출시 후로 구분한다고 명시했다.
+
+### 변경 범위 검토
+
+- 라이선스: 두 스킬의 LICENSE는 MIT(affaan-m/ECC)이며 내용이 서로 같다.
+- 체크섬(설치본 SHA-256): `intent-driven-development/SKILL.md` `245c9dd85fea8c2af4edb7d5302afb7a8244d3c456af6b53599dbc4ee9a0c1fc`, `production-audit/SKILL.md` `3ab3dd8a364ee17566e9361f0ebed2aec3b3146ede44e1db0a72c5ceae1ca0a4`. S3-4G에서 원문과 일치를 확인했고, 이번에는 외부 접속 없이 설치본 해시만 기록했다.
+- 링크·설정: `.claude/skills/`의 링크 2개는 `../../.agents/skills/`의 원본을 가리킨다. `agents/openai.yaml` 두 개는 `allow_implicit_invocation: false`이고, `.claude/settings.json`은 두 스킬을 `user-invocable-only`로 추가하면서 기존 항목을 유지했다.
+- 변경 없음: AGENTS.md, 서비스 코드, SQL, 패키지, 환경변수, 전역 설정, Knowledge Base. `.env.local`은 열지 않았다.
+- Knowledge Base 갱신 필요성: "확정 사항 재질문 금지" 사례를 학습 노트로 남길지 사용자가 판단한다.

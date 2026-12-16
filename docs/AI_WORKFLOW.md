@@ -18,9 +18,9 @@
 1. **요구사항 확인**: 요청과 관련 문서를 읽는다. 문서에 답이 있으면 묻지 않는다.
 2. **의도 확정**: Why, 구현 범위, 제외 범위, 완료 기준이 불명확하면 사용자에게 묻는다. 추천안과 이유를 붙이고 독립 질문은 묶는다. 확정 사항과 AI 가설을 구분해 적는다.
 3. **설계 검토**: 영향받는 불변 조건(예약·권한·보안)과 데이터 변경을 점검한다. 필요한 경우 `grilling`을 직접 호출한다.
-4. **테스트 정의**: 구현 전에 Given–When–Then 케이스와 완료 기준을 정한다. 정상, 예외, 권한(익명/사업자 A/사업자 B), 데이터 정합성, 회귀를 포함한다.
+4. **테스트 정의**: 구현 전에 Given–When–Then 케이스와 완료 기준을 정한다. 정상, 예외, 권한(익명/사업자 A/사업자 B), 데이터 정합성, 회귀를 포함한다. 보안·저장 데이터·마이그레이션·외부 연동이 걸린 변경은 필요할 때 `intent-driven-development`로 승인 기준을 정리한다.
 5. **구현**: 범위를 최소화한다. 무관한 리팩터링과 기술 스택 변경은 하지 않는다. 테스트를 먼저 작성하는 구현에는 `tdd`를, 원인이 불분명한 오류에는 `diagnosing-bugs`를 쓴다.
-6. **검증**: 정의한 케이스를 실제로 실행한다. 실행하지 않은 항목은 "미실행"으로 적는다. 실패 시 조건을 완화하지 않고 원인을 보고한다. 검증 후 필요하면 `ponytail-review`로 변경분의 오류, 경쟁 조건, 누락 테스트, 불필요한 코드를 점검한다.
+6. **검증**: 정의한 케이스를 실제로 실행한다. 실행하지 않은 항목은 "미실행"으로 적는다. 실패 시 조건을 완화하지 않고 원인을 보고한다. 검증 후 필요하면 `ponytail-review`로 변경분의 오류, 경쟁 조건, 누락 테스트, 불필요한 코드를 점검한다. 출시 전에는 `production-audit`로 출시 위험을 점검한다.
 7. **독립 평가(필요 시)**: 예약, 인증, 권한, 결제·입금 로직은 작성자와 다른 주체가 검토한다. 결과는 확정 요구사항이 아니라 검토 대상 의견이며, 채택 여부는 사용자와 총괄이 판단한다.
 8. **작업 기록**: `WORKLOG.md`에 변경, 이유, 문제와 해결, 검증 결과, 미검증 사항을 적는다. 결정은 이유와 함께 `DECISIONS.md`에 적는다.
 
@@ -51,6 +51,8 @@
 | `tdd` | 승인된 테스트 케이스를 하나씩 실패 → 통과로 구현 | mattpocock/skills `4cf254e` |
 | `diagnosing-bugs` | 재현 명령을 먼저 만들고 원인을 추적 | mattpocock/skills `4cf254e` |
 | `ponytail-review` | 변경분 검토. 코드는 수정하지 않음 | DietrichGebert/ponytail `c018488` |
+| `intent-driven-development` | 위험이 큰 변경의 인수 기준(AC) 정리. 의도 확정 뒤 쓴다 | affaan-m/ECC `bf100d5` |
+| `production-audit` | 출시 전 로컬 근거 기반 위험 점검. 점검만 하고 수정하지 않음 | affaan-m/ECC `bf100d5` |
 
 - Codex는 `.agents/skills/`의 원본을 읽는다. Claude Code는 `.claude/skills/` 아래의 스킬별 심볼릭 링크를 통해 해당 원본을 읽는다.
 - 외부 스킬 파일은 원문 그대로 두었다. 프로젝트 지침과 충돌하면 프로젝트의 안전 규칙과 사용자 선호가 우선한다.
@@ -58,6 +60,7 @@
 - Codex에서는 요구사항 인터뷰에 `$interview-me`, 설계 검토에 `$grilling`을 사용한다.
 - `grill-me` 원본은 보존한다. Codex 검증 세션에는 `Skill` 도구가 없어 간접 호출에 실패했고, Claude Code의 간접 호출은 아직 검증하지 않았다. 두 환경의 표준 설계 검토는 `grilling` 직접 호출이다. [검증 기록](WORKLOG.md#2026-12-11--s3-3-외부-ai-스킬-작동-검증)
 - 기존 문서와 코드에서 확인되는 내용은 사용자에게 묻지 않고 직접 찾는다.
+- [PRD](PRD.md), [BOOKING_RULES](BOOKING_RULES.md), [DECISIONS](DECISIONS.md)에서 이미 확정된 사항은 다시 묻지 않는다. 질문은 문서끼리 충돌하거나 어느 문서에도 없는 미확정 사항에만 한다. 질문 전에 세 문서를 먼저 확인한다.
 - 질문 방식: 서로 의존하는 질문은 한 번에 하나씩 순서대로, 서로 독립적인 질문은 필요하면 묶는다. `interview-me`의 "한 번에 하나" 규칙은 의존 질문에 적용하고, 독립 질문의 묶음은 AGENTS.md를 따른다.
 - 의도 확정은 사용자의 명시적 확인이다. "알아서 해", "좋아요" 같은 모호한 답은 확정으로 보지 않는다.
 - 인터뷰나 그릴링이 끝나도 사용자 승인 없이 구현으로 넘어가지 않는다. `docs/intent/` 등에 의도 문서를 저장하는 것도 사용자가 원할 때만 한다.
@@ -65,7 +68,7 @@
 
 ### 구현·디버깅·검토 스킬의 우선 규칙
 
-Claude Code에서는 `/tdd`, `/diagnosing-bugs`, `/ponytail-review`, Codex에서는 `$tdd`, `$diagnosing-bugs`, `$ponytail-review`로 호출한다. 스킬 원문과 아래 규칙이 다르면 아래 규칙을 따른다.
+Claude Code에서는 `/tdd`, `/diagnosing-bugs`, `/ponytail-review`, `/intent-driven-development`, `/production-audit`, Codex에서는 `$tdd`, `$diagnosing-bugs`, `$ponytail-review`, `$intent-driven-development`, `$production-audit`로 호출한다. 스킬 원문과 아래 규칙이 다르면 아래 규칙을 따른다.
 
 | 스킬 | 틈예약 규칙 |
 | --- | --- |
@@ -73,10 +76,14 @@ Claude Code에서는 `/tdd`, `/diagnosing-bugs`, `/ponytail-review`, Codex에서
 | `tdd` | 예약·점유·이벤트의 정합성은 테이블을 직접 조회해 검증한다. 예약·권한·입금 테스트는 DB를 모의 처리하지 않고 로컬 PostgreSQL에서 실행한다. |
 | `diagnosing-bugs` | 반복·부하 재현은 로컬 환경에서만 한다. 출력에서 비밀값과 함께 확인 토큰, 전화번호, 계좌를 가린다. |
 | `ponytail-review` | DB 잠금, 유일성 제약, RLS, 멱등성, 예약 당시 값 저장은 단순화 대상이 아니다. 결과는 검토 의견이며 7단계의 독립 평가를 대체하지 않는다. |
+| `intent-driven-development` | 원문의 "명확하면 승인 없이 구현을 계속한다"는 적용하지 않는다. 인수 기준은 사용자가 확인한 뒤에만 구현으로 넘어간다. 의도 확정은 `interview-me`, 설계 검토는 `grilling`이 맡고, 이 스킬은 확정된 의도를 검증 가능한 기준으로 바꾸는 데만 쓴다. 이미 문서로 확인되는 내용은 묻지 않는다. |
+| `intent-driven-development` | 예약·점유·권한·입금 변경의 기준에는 멱등성·동시성·권한·롤백 항목을 반드시 포함하고, 검증은 로컬 PostgreSQL에서 테이블을 직접 조회하는 방식으로 적는다. 사업 규칙은 PRD와 사용자가 준 내용만 근거로 삼고 코드에서 추측하지 않는다. 기준 문서는 사용자가 요청할 때만 저장한다. |
+| `production-audit` | 점수는 참고용이며 최종 결과는 점수가 아니라 **출시 차단 / 출시 전 / 출시 후** 구분으로 낸다. 원문의 점수 상한 조건은 출시 차단 후보로 본다. 법적·회계·규제 인증이 아니라 엔지니어링 점검이다. |
+| `production-audit` | 로컬 파일과 읽기 전용 Git 명령으로만 점검한다. `.env.local`과 비밀값은 열지 않는다. 배포 URL 접속, 외부 스캐너, `npx` 실행, 운영 DB 접속, 코드 외부 전송은 사용자가 대상과 데이터 흐름을 승인한 경우에만 한다. 점검 결과의 수정은 제안만 하고 승인 뒤에 한다. 독립 평가와 Claude Code `/security-review`를 대체하지 않는다. |
 
-- 원문이 설치되지 않은 스킬(`codebase-design` 등)을 가리키면 그 단계를 건너뛴다. 새로 설치하지 않는다.
+- 원문이 설치되지 않은 스킬(`codebase-design`, `security-review`, `deployment-patterns`, `e2e-testing`, `tdd-workflow`, `verification-loop` 등)을 가리키면 그 단계를 건너뛴다. 새로 설치하지 않는다.
 - 원문에 커밋이나 PR 작성이 언급돼도 사용자 승인 없이 수행하지 않는다.
-- `ponytail-review`는 직접 호출할 때만 쓴다. Claude Code는 `.claude/settings.json`의 `skillOverrides`, Codex는 프로젝트에서 추가한 `agents/openai.yaml`로 자동 호출을 막는다.
+- `ponytail-review`, `intent-driven-development`, `production-audit`는 직접 호출할 때만 쓴다. Claude Code는 `.claude/settings.json`의 `skillOverrides`, Codex는 프로젝트에서 추가한 `agents/openai.yaml`로 자동 호출을 막는다. 이 두 설정 파일은 원본에 없는 프로젝트 추가분이다.
 - 외부 스킬은 플러그인으로 설치하지 않고 검토한 커밋의 파일만 복사한다. 업데이트할 때는 공식본과의 차이를 읽고 새 커밋을 기록한다.
 
 ## 기록 원칙

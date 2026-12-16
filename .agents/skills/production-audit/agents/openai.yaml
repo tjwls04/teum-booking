@@ -1,0 +1,5 @@
+interface:
+  display_name: "Production Audit"
+  short_description: "Local-evidence production readiness audit"
+policy:
+  allow_implicit_invocation: false
