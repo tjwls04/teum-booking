@@ -49,6 +49,10 @@ npm run db:stop
 - 컨테이너 내부 `psql`로 [검증 SQL](supabase/verify/) R2, R4~R9를 순서대로 실행합니다. 파일마다 허구 데이터를 롤백합니다. 오류가 나면 해당 파일에서 멈추고 다음 파일을 새 연결에서 검사합니다. 파일명·행·SQLSTATE와 마지막 요약을 확인하세요. 하나라도 실패하면 종료 코드는 1입니다.
 - PostgreSQL 17.12에서 연속 두 번 각각 7개가 통과했습니다. R6의 예약·차단 슬롯 대조를 포함합니다. 전체 71개 시나리오와 다중 세션 경합은 별도 검증 대상입니다. [범위와 한계](docs/TEST_PLAN.md#s5-5-단일-세션-sql-회귀) · [실행 기록](docs/WORKLOG.md#2026-12-16--s5-5-postgresql-sql-회귀-자동화)
 
+## TypeScript 단위 테스트
+
+`npm run test:unit`은 Vitest로 DB·Docker·네트워크 없이 입력 검증, 서울 날짜 계산, 오류 문구 변환, 인증 이동, 푸시 보안 검사를 확인합니다. `npm run test:unit:tz`는 `TZ=UTC`와 `TZ=Asia/Seoul`에서 각각 실행합니다. 예약 규칙·권한·경합은 이 테스트가 아니라 위의 SQL 회귀와 이후 PostgreSQL 통합 테스트가 판정합니다. [범위와 한계](docs/TEST_PLAN.md#s5-7-typescript-단위-테스트)
+
 ## 이전 프로토타입을 이미 받았다면
 
 - 이전 소스 폴더는 별도로 보관합니다. 이 폴더 위에 통째로 덮어쓰지 않습니다.

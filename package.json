@@ -15,7 +15,9 @@
     "db:reset": "node scripts/local-supabase.mjs reset",
     "test:db": "node scripts/test-db.mjs",
     "typecheck": "next typegen && tsc --noEmit",
-    "lint": "biome lint --error-on-warnings ."
+    "lint": "biome lint --error-on-warnings .",
+    "test:unit": "vitest run",
+    "test:unit:tz": "TZ=UTC vitest run && TZ=Asia/Seoul vitest run"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -34,6 +36,7 @@
     "@types/web-push": "3.6.4",
     "supabase": "3.6.0",
     "tailwindcss": "4.3.5",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }
