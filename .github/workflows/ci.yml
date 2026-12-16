@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token. No secrets are referenced anywhere in this file, so pull
+# requests from forks run the same checks with no credentials.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: Typecheck, lint, unit tests, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Show toolchain versions
+        run: |
+          node -v
+          npm -v
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:unit:tz
+      - name: Build with placeholder public settings
+        # Fake values only: nothing listens here and the key is not a real credential.
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_not_a_real_key
+        run: npm run build
+
+  database:
+    name: Local Supabase SQL regression and concurrency
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Deliberately no Supabase, PG*, DATABASE_* or DOCKER_* variables here: the
+    # DB scripts refuse to run when any such variable is set.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Publish Docker ports on loopback only
+        # scripts/local-test-db.mjs requires the DB port to be bound to 127.0.0.1 or ::1.
+        # Docker Engine on Linux binds 0.0.0.0 by default, so set the daemon default
+        # instead of relaxing that check. Docker Desktop's "Localhost by default" is the macOS equivalent.
+        run: |
+          sudo mkdir -p /etc/docker
+          current=$(sudo cat /etc/docker/daemon.json 2>/dev/null || true)
+          [ -n "$current" ] || current='{}'
+          printf '%s' "$current" | jq '. + {"ip": "127.0.0.1"}' | sudo tee /etc/docker/daemon.json >/dev/null
+          sudo systemctl restart docker
+          docker info --format 'Docker {{.ServerVersion}}'
+      - name: Start local Supabase
+        run: npm run db:start
+      - name: SQL regression
+        run: npm run test:db
+      - name: PostgreSQL concurrency
+        run: npm run test:db:concurrency
+      - name: List DB and Docker variable names on failure
+        # Names only, never values. Explains a refusal from the DB scripts' environment check.
+        if: failure()
+        run: env | cut -d= -f1 | grep -Ei '^(PG|POSTGRES|DATABASE_|DIRECT_URL|DB_|SUPABASE_|NEXT_PUBLIC_SUPABASE_|DOCKER_)' || true
+      - name: Stop local Supabase and check for leftovers
+        if: always()
+        run: |
+          npm run db:stop
+          leftover=$(docker ps -aq --filter label=com.supabase.cli.project=teum-booking-local-test)
+          if [ -n "$leftover" ]; then
+            echo "Supabase containers remain after stop" >&2
+            exit 1
+          fi

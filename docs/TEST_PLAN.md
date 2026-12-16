@@ -110,6 +110,23 @@ PAY-08·PAY-12의 양방향 경합, RACE-08 설정 변경 경합, DATA-02 추가
 - 입금 처리는 작업별 인자와 결과 해석을 확인한다. RPC 응답은 SQL을 읽고 만든 모의 데이터다. 실제 DB 계약·시각 판정·권한·상태 전이는 PG·E2E 검증이 필요하다.
 - 기록: [WORKLOG](WORKLOG.md#2026-12-16--s5-7-typescript-단위-테스트), [결정](DECISIONS.md#2026-12-16--s5-7-typescript-단위-테스트-도구와-범위).
 
+## S5-8 GitHub Actions CI
+
+[워크플로](../.github/workflows/ci.yml) · [README 안내](../README.md#github-actions-ci). 새 시나리오 ID는 추가하지 않는다. 기존 자동 검증을 GitHub에서 반복 실행해 회귀를 찾는 장치이며, 각 검사의 판정 범위는 S5-5~S5-7과 같다.
+
+| Given | When | Then |
+|---|---|---|
+| `main` push 또는 pull request(fork 포함) | 워크플로 실행 | secret 없이 `app`과 `database`가 병렬 실행. 토큰 권한은 `contents: read` |
+| 기존 잠금 파일과 `.nvmrc`의 Node | `app` 작업 | `npm ci` → typecheck → lint → `test:unit:tz` → 가짜 공개 설정으로 build. 한 단계라도 실패하면 작업 실패 |
+| 빈 러너와 루프백으로 게시한 Docker | `database` 작업 | `db:start` → `test:db` → `test:db:concurrency`. 실패하면 작업 실패 |
+| 앞 단계의 성공·실패 | 마지막 단계 | `db:stop` 실행 후 프로젝트 컨테이너 잔존 0 확인. 남으면 실패 |
+| DB·Docker 연결 환경변수 | 어느 DB 스크립트든 실행 | 스크립트가 거부. 실패 시 변수 이름만 출력 |
+
+2026-12-16 로컬 확인(macOS, Docker Desktop 29.10.1)
+- 확인됨: YAML 구문과 구조(Ruby로 파싱), 데몬 설정 병합 로직(기존 내용이 있거나 없는 경우), 깨끗한 클론에서 `app`의 모든 명령(단위 719건 ×2 TZ), 같은 명령 순서의 `database`(SQL 7개, 동시성 40건, 종료 후 잔존 컨테이너 0). 공개 설정 없는 빌드는 `/dashboard` 사전 렌더링에서 실패해 가짜 설정이 필요함을 다시 확인했다.
+- **미검증(실제 GitHub 러너 필요)**: 워크플로가 GitHub에서 파싱·실행되는지(actionlint 미사용), Action SHA와 `node-version-file`·`cache` 동작, 러너의 npm이 11.19.1인지(워크플로는 버전을 출력만 하고 강제하지 않는다), `npm ci`와 Supabase CLI 이미지 내려받기, Docker 데몬 `ip` 설정 후 게시 주소가 루프백만 되는지와 `local-test-db.mjs`의 포트 검사 통과, 러너에 `PG*`·`DOCKER_*` 변수가 없는지, 동시성 테스트의 시간 여유(4초 기한·8초 대기)와 "허용된 내부 연결" 검사가 느린 러너에서 안정적인지, 팀 저장소의 Actions 설정과 필수 검사 지정.
+- 한계: 분기 보호나 필수 상태 검사는 저장소 설정이며 이 변경 범위 밖이다.
+
 ## 공통 데이터와 판정 절차
 
 1. [격리된 로컬 Supabase](../README.md)에서 마이그레이션 7개가 적용된 PostgreSQL 17을 쓴다. 테스트 역할은 anon·익명 Auth·미인증 이메일·이메일 인증 A/B·서버 전용 역할로 분리한다. A/B는 서로 다른 샵·주소·시술 ID·합성 연락처와 계좌를 가진다. 비밀값과 요청 원문은 결과에 넣지 않는다.
@@ -125,6 +142,7 @@ PAY-08·PAY-12의 양방향 경합, RACE-08 설정 변경 경합, DATA-02 추가
 | SQL | 7개 회귀와 V6의 DATA-01 두 시점 대조를 자동화했다. 나머지 시점, DATA-02 추가 실패 주입, PAY-04 정확한 기한은 후속 과제다. |
 | PG | [S5-6](#s5-6-postgresql-동시성-검증)에서 RACE-01~06·09, DATA-01·03, PAY-06·07을 다뤘다. PAY-08·12와 설정·알림 경합은 후속 과제다. |
 | TS | S5-7에서 인증 입력·서울 시각·토큰 형식·API 입력 거절·서버 액션 입력 검증·전송 오류 분류를 자동화했다. [범위와 한계](#s5-7-typescript-단위-테스트). |
+| CI | [S5-8](#s5-8-github-actions-ci)에서 위 SQL·PG·TS 검사와 typecheck·lint·build를 GitHub Actions에 연결했다. 실제 러너 실행은 미검증이다. |
 | E2E | 로컬 Auth·메일함과 실제 RPC에 브라우저를 연결해 ACL-03, NET-01, MOB-01부터 검증한다. 발송은 모의한다. |
 | 수동 | 실기기 권한·수신·클릭과 승인된 환경의 SMTP·Cron·재시작·복원을 별도 기록한다. 설정, 연결, 실제 수신을 구별한다. |
 

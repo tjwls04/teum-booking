@@ -519,3 +519,12 @@ AGENTS.md에 스킬 사용 시점과 우선순위를 두 줄로 추가했고, AI
 - [실행 범위](TEST_PLAN.md#s5-6-postgresql-동시성-검증)와 ID를 대조했다. RACE-09(P0) 추가로 71→72건, P0 47·P1 22·P2 3. 동시성 40건은 ID 11개에 연결된다. RACE-01~06·09와 PAY-07은 해당 행 통과, DATA-01·03 및 PAY-06은 부분 실행이다. 나머지 61건은 ID 전체 미실행이며 SQL·TS의 부분 증거는 별도로 유지한다.
 - 시나리오 표의 9개 열, ID 중복과 우선순위 합계를 검사했다. README·테스트 문서 4개·DECISIONS·WORKLOG의 상대 링크와 문서 내 앵커를 대조해 S5-7 단독 101개, 통합 117개 모두 유효했다. 작업별 추가 파일과 변경 줄에서 임시 파일·개인 경로·실제 키가 발견되지 않았다.
 - 남은 확인 사항은 PAY-07의 일부 대기가 명시적 잠금 때문인지 구별하는 한계, 복제 DB와 원본의 소유자·기본 권한 동일성, `r6_unblock`·`r7_record`·`r5_confirmation` 개별 잠금 제거 변이, CHECK·PK로 만들 수 없는 소유자 배타성·중복·종료 시각 오류 대조군이다. PAY-08·12 등 미구현 경합과 DATA-03의 실제 링크 복구도 남아 있다. 재검증 시 전용 DB 조건, 건너뜀 0건, 종료 후 잔존 행·세션을 함께 확인한다.
+
+## 2026-12-16 · S5-8 GitHub Actions CI 자동 검증
+
+- 추가: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). 변경·갱신: README, TEST_PLAN(S5-8), DECISIONS. 제품 코드, 마이그레이션, DB 스크립트, 의존성, Knowledge Base는 바꾸지 않았다. 트리거는 `main` push와 `pull_request`. 권한은 `contents: read`, secret 참조 없음, `persist-credentials: false`, PR 동시 실행은 취소.
+- `app` 작업: `npm ci` → `typecheck` → `lint` → `test:unit:tz` → `build`. `database` 작업: 데몬 게시 주소 설정 → `db:start` → `test:db` → `test:db:concurrency` → `db:stop`(항상 실행)과 컨테이너 잔존 검사. 실패 시 연결 환경변수의 이름만 출력한다.
+- 호환성 검토(스크립트 읽기, 실행 아님): `local-docker.mjs`는 `unix:///` 컨텍스트만 허용하고 Linux 기본 소켓과 맞는다. `local-test-db.mjs`의 루프백 게시 검사는 Linux Docker Engine 기본(`0.0.0.0`)에서 실패할 것으로 판단했다. 스크립트는 수정하지 않고 CI에서 Docker 데몬 `ip`를 `127.0.0.1`로 설정한다. 처음 작성한 `daemon.json` 갱신이 같은 파일을 읽으면서 `tee`로 쓰는 경합이 있어, 먼저 변수에 읽도록 고치고 기존 내용이 있거나 비어 있는 경우를 로컬에서 시뮬레이션했다.
+- 실제 실행(Node 24.22.3, npm 11.19.1, macOS): Ruby YAML 파싱 통과(작업 2개, 권한 `contents: read`). 깨끗한 클론(실제 `.env.local` 없음)에서 `npm ci`, `typecheck`, `lint`(149개 파일), `test:unit:tz` 18개 파일 719건씩 UTC·Asia/Seoul 통과. 가짜 공개 설정으로 `build` 통과. 같은 클론에서 설정 없이 빌드하면 `/dashboard` 사전 렌더링이 실패해 설정이 필요함을 확인했다. 시작 전 컨테이너 0개. 같은 클론에서 `db:start` → `test:db` SQL 7개 통과 → `test:db:concurrency` 40건 통과(실패·건너뜀·취소 0) → `db:stop` 후 프로젝트 컨테이너 0개. `db:reset`, 원격 접속, push, 배포는 없었다.
+- **미검증**: 실제 GitHub 러너 실행 전부. 구체적으로 워크플로의 GitHub 측 파싱(actionlint 없음), Action SHA·`node-version-file`·`cache` 동작, 러너의 npm 버전, `daemon.json`의 `ip` 설정으로 게시 주소가 루프백만 되어 포트 검사를 통과하는지, 러너의 `PG*`·`DOCKER_*` 변수 유무, 느린 러너에서 동시성 테스트의 시간 여유와 내부 연결 검사, Supabase 이미지 내려받기 시간·실패. 첫 실행에서 `database`가 실패하면 먼저 데몬 설정과 포트 검사 단계를 본다. 필수 상태 검사 지정은 저장소 설정이며 하지 않았다.
+- 사용자가 확인할 행동: 승인 후 push하고 첫 Actions 실행 결과를 알려 달라. 실패하면 조건을 완화하지 않고 로그의 단계부터 원인을 확인한다. Knowledge Base 갱신 필요: "Linux Docker는 기본 게시가 0.0.0.0이라 로컬 DB 포트 검사를 데몬 설정으로 맞춘다"는 결정.
