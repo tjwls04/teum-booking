@@ -177,6 +177,8 @@ begin
     if sqlerrm <> 'r6_input' then raise; end if;
   end;
   perform set_config('request.jwt.claims','{"sub":"f6000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}',true);
+  -- Same time as A's online booking, but owned by B's active block.
+  perform public.r6_block(b,gen_random_uuid(),anchor+interval '9h',anchor+interval '10h','Fixture B block');
   if public.r6_detail(b,replacement) is not null then raise exception 'Other shop booking leaked'; end if;
   begin
     perform public.r6_change(b,replacement,1,'cancel',null,'Unauthorized',gen_random_uuid());
@@ -191,6 +193,47 @@ begin
 end;
 $$;
 reset role;
+
+-- DATA-01: check both shops outside owner RLS, using the booking snapshots.
+create function pg_temp.r6_check_slots()
+returns void language plpgsql as $$
+declare
+  shops constant uuid[] := array['f6000000-0000-4000-8000-000000000011','f6000000-0000-4000-8000-000000000012']::uuid[];
+  missing bigint;
+  extra bigint;
+begin
+  if exists (
+    select from public.bookings where shop_id = any(shops)
+      and (ends_at <> starts_at + make_interval(mins => duration_minutes)
+        or occupied_until <> starts_at + make_interval(mins => duration_minutes + buffer_minutes))
+  ) then raise exception 'DATA-01 booking end or buffer mismatch'; end if;
+
+  with bookings as (
+    select * from public.bookings where shop_id = any(shops)
+  ), blocks as (
+    select * from public.blocks where shop_id = any(shops)
+  ), expected as (
+    -- Completed and no-show bookings keep their slots. Only expiry processing releases overdue holds.
+    select shop_id, starts_at + make_interval(mins => offset_min), id, null::uuid
+    from bookings cross join lateral generate_series(0, duration_minutes + buffer_minutes - 1, 15) offset_min
+    where status not in ('cancelled','expired')
+    union all
+    select shop_id, slot, null::uuid, id
+    from blocks cross join lateral generate_series(starts_at, ends_at - interval '15 min', interval '15 min') slot
+    where released_at is null
+  ), actual as (
+    select shop_id, slot_start, booking_id, block_id from public.occupied_slots
+    where shop_id = any(shops) or booking_id in (select id from bookings) or block_id in (select id from blocks)
+  )
+  select (select count(*) from (table expected except all table actual) m),
+         (select count(*) from (table actual except all table expected) e)
+    into missing, extra;
+  if missing <> 0 or extra <> 0 then
+    raise exception 'DATA-01 slot mismatch: missing %, extra %', missing, extra;
+  end if;
+end;
+$$;
+select pg_temp.r6_check_slots();
 
 -- Advance the fixture deadline and put two already-created bookings in the past.
 update public.bookings set deposit_due_at = now() - interval '1m', created_at = now() - interval '1h'
@@ -230,5 +273,6 @@ end;
 $$;
 reset role;
 
+select pg_temp.r6_check_slots();
 rollback;
 select 'R6 owner schedule checks passed' as result;

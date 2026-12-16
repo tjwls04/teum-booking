@@ -1,8 +1,9 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { localDockerEnv } from "./local-docker.mjs";
 
 const [action, ...extraArgs] = process.argv.slice(2);
 const commands = new Map([
@@ -16,17 +17,7 @@ if (!command || extraArgs.length > 0) {
   process.exit(1);
 }
 
-const dockerEnv = { HOME: process.env.HOME, PATH: process.env.PATH };
-const dockerHost = execFileSync(
-  "docker",
-  ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
-  { encoding: "utf8", env: dockerEnv },
-).trim();
-if (!dockerHost.startsWith("unix:///")) {
-  console.error("Select a local Docker context with a Unix socket.");
-  process.exit(1);
-}
-
+const dockerEnv = localDockerEnv();
 const root = fileURLToPath(new URL("../", import.meta.url));
 const workdir = mkdtempSync(join(tmpdir(), "teum-local-db-"));
 try {
@@ -42,7 +33,6 @@ try {
     cwd: workdir,
     env: {
       ...dockerEnv,
-      DOCKER_HOST: dockerHost,
       SUPABASE_HOME: join(workdir, ".supabase"),
       SUPABASE_NO_KEYRING: "1",
       SUPABASE_TELEMETRY_DISABLED: "1",

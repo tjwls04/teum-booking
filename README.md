@@ -33,12 +33,21 @@ Docker Desktop을 실행한 뒤 저장소 루트에서 실행합니다. `npm ci`
 ```sh
 npm ci
 npm run db:start
+npm run test:db
 npm run db:stop
 ```
 
 첫 시작에 [마이그레이션](supabase/migrations)이 적용됩니다. 로컬 스택의 PostgreSQL은 `127.0.0.1:54322`의 `postgres` DB이며, API는 `http://127.0.0.1:54321`, Studio는 `http://127.0.0.1:54323`, 테스트 메일함은 `http://127.0.0.1:54324`에서 엽니다. 포트를 다른 로컬 스택이 사용 중이면 해당 스택을 종료한 뒤 시작합니다.
 
 스택이 실행 중일 때 `npm run db:reset`을 실행하면 **로컬 테스트 DB의 데이터가 삭제**되고 저장소의 마이그레이션이 다시 적용됩니다. 초기화 명령은 로컬 대상을 지정하고 추가 인수를 거부합니다. 세 명령 모두 설정과 마이그레이션만 복사한 임시 작업 디렉터리에서 실행합니다. Next.js의 기존 환경 설정은 별개입니다. [로컬 검증 결과](docs/WORKLOG.md#2026-12-11--s5-3-격리된-supabase-로컬-테스트-환경)
+
+### SQL 회귀 테스트
+
+마이그레이션 7개가 적용된 스택이 이미 실행 중이면 **`npm run test:db`만** 실행합니다. 반복 실행해도 자동 시작·초기화·종료하지 않습니다. 위의 `db:stop`은 직접 시작한 스택에만 사용합니다.
+
+- 추가 인수와 셸의 DB·Supabase 연결 설정(`PGHOST`, `DATABASE_URL`, `SUPABASE_DB_URL` 등), Docker 대상 재지정(`DOCKER_HOST`, `DOCKER_CONTEXT` 등)을 거부합니다. `.env.local`을 불러오지 않습니다. Docker Desktop의 로컬 Unix 소켓과 DB의 루프백 게시가 필요합니다.
+- 컨테이너 내부 `psql`로 [검증 SQL](supabase/verify/) R2, R4~R9를 순서대로 실행합니다. 파일마다 허구 데이터를 롤백합니다. 오류가 나면 해당 파일에서 멈추고 다음 파일을 새 연결에서 검사합니다. 파일명·행·SQLSTATE와 마지막 요약을 확인하세요. 하나라도 실패하면 종료 코드는 1입니다.
+- PostgreSQL 17.12에서 연속 두 번 각각 7개가 통과했습니다. R6의 예약·차단 슬롯 대조를 포함합니다. 전체 71개 시나리오와 다중 세션 경합은 별도 검증 대상입니다. [범위와 한계](docs/TEST_PLAN.md#s5-5-단일-세션-sql-회귀) · [실행 기록](docs/WORKLOG.md#2026-12-16--s5-5-postgresql-sql-회귀-자동화)
 
 ## 이전 프로토타입을 이미 받았다면
 
