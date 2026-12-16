@@ -118,6 +118,30 @@ async function revision(client: SupabaseClient, shopId: string) {
   return row.policy_revision as number;
 }
 
+const defaultCancellationPolicy = (cancellationMinutes: number) =>
+  cancellationMinutes ? "샵 문의" : "E2E 취소 안내: 예약 시작 전까지 취소할 수 있어요.";
+
+async function policyArgs(client: SupabaseClient, shopId: string, cancellationMinutes: number, cancellationPolicy: string) {
+  return {
+    p_shop_id: shopId,
+    p_revision: await revision(client, shopId),
+    p_notice: 120,
+    p_window: 60,
+    p_cancellation_notice: cancellationMinutes,
+    p_report: 60,
+    p_cancellation_policy: cancellationPolicy,
+    p_deposit_policy: "E2E 예약금 안내: 이체 후 이체 사실을 알려 주세요.",
+    p_bank: "E2E은행",
+    p_account_number: "000-000-000000",
+    p_account_holder: "E2E 예금주",
+  };
+}
+
+/** 고객이 동의한 조건(취소 안내)을 바꾼다. 같은 워커의 다른 테스트를 위해 text를 undefined로 두면 원래 문구로 되돌린다. */
+export async function setCancellationPolicy(tenant: Tenant, text?: string) {
+  ok(await tenant.client.rpc("r4_save_policy", await policyArgs(tenant.client, tenant.shopId, 0, text ?? defaultCancellationPolicy(0))), "취소 안내 변경");
+}
+
 const weekdays = [1, 2, 3, 4, 5, 6, 7];
 // 매일 09–18시 영업, 12–13시 휴식. 분 단위.
 const periods = weekdays.flatMap((iso_weekday) => [
@@ -139,22 +163,7 @@ export async function createTenant(label: string, cancellationMinutes = 0): Prom
 
   const shopId = must(await client.rpc("r4_save_shop", { p_shop_id: null, p_revision: null, p_name: shopName, p_slug: id }), "샵 등록") as string;
   ok(await client.rpc("r4_save_hours", { p_shop_id: shopId, p_revision: await revision(client, shopId), p_periods: periods }), "영업시간 저장");
-  ok(
-    await client.rpc("r4_save_policy", {
-      p_shop_id: shopId,
-      p_revision: await revision(client, shopId),
-      p_notice: 120,
-      p_window: 60,
-      p_cancellation_notice: cancellationMinutes,
-      p_report: 60,
-      p_cancellation_policy: cancellationMinutes ? "샵 문의" : "E2E 취소 안내: 예약 시작 전까지 취소할 수 있어요.",
-      p_deposit_policy: "E2E 예약금 안내: 이체 후 이체 사실을 알려 주세요.",
-      p_bank: "E2E은행",
-      p_account_number: "000-000-000000",
-      p_account_holder: "E2E 예금주",
-    }),
-    "예약 정책 저장",
-  );
+  ok(await client.rpc("r4_save_policy", await policyArgs(client, shopId, cancellationMinutes, defaultCancellationPolicy(cancellationMinutes))), "예약 정책 저장");
 
   async function service(name: string, deposit: number, state: "public" | "private"): Promise<Service> {
     const serviceId = must(

@@ -23,6 +23,18 @@ export type Catalog = {
   services: PublicService[];
 };
 
+/**
+ * 고객이 동의한 예약 조건의 지문. 가격·시간·예약금·취소 안내가 하나라도 바뀌면 값이 달라진다.
+ * 이름·설명처럼 조건이 아닌 정보와 영업시간 같은 다른 정책 변경에는 달라지지 않는다.
+ */
+export function bookingTerms(catalog: Catalog, service: PublicService) {
+  return JSON.stringify([
+    consentVersion, service.price, service.deposit, service.duration, service.buffer,
+    service.deposit > 0 ? [catalog.depositPolicy, catalog.reportMinutes] : null,
+    catalog.cancellationMinutes, catalog.cancellationPolicy,
+  ]);
+}
+
 export type BookingRequest = {
   slug: string;
   service: string;

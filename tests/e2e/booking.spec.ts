@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { isUuid } from "../../lib/dashboard/settings";
 import { localTestDb } from "../../scripts/local-test-db.mjs";
 import { expect, test } from "./support/fixtures";
-import { bookingById, bookingsOf, createTenant, eventTypes, runId, seedBooking, slotsOf } from "./support/tenant";
+import { bookingById, bookingsOf, createTenant, eventTypes, runId, seedBooking, setCancellationPolicy, slotsOf } from "./support/tenant";
 import {
   bookAsCustomer, bookingOf, confirmationToken, fakeCustomer, fillCustomer, openBooking, pickSlot,
   seoulMs, slotRun, submitButton,
@@ -355,17 +355,118 @@ test("E2E-10 · 중복 예약 거절 (WEB-06 일부)", async ({ open, tenantA })
   await expect(submitButton(lateBrowser, tenantA.free)).toBeDisabled();
 
   // 다른 시간을 다시 고르면 같은 입력으로 예약된다. 승자의 점유는 바뀌지 않는다.
-  // 양식이 다시 만들어지므로 동의 체크는 해제돼 있고, 다시 동의해야 제출된다.
+  // 조건이 그대로이므로 고객이 직접 체크한 동의도 유지된다. 다시 체크하지 않고 제출한다.
   await lateBrowser.getByRole("button", { name: "11:00", exact: true }).click();
-  const consent = lateBrowser.getByRole("checkbox", { name: /예약 조건을 확인했으며/ });
-  await expect(consent).not.toBeChecked();
-  await consent.check();
+  await expect(lateBrowser.getByRole("checkbox", { name: /예약 조건을 확인했으며/ })).toBeChecked();
+  await expect(lateBrowser.getByLabel("이름", { exact: true })).toHaveValue(late.name);
   await submitButton(lateBrowser, tenantA.free).click();
   await expect(lateBrowser).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   const lateBooking = await bookingOf(tenantA, late.name);
   expect(await slotsOf(winnerBooking.id)).toEqual(slotRun(day, "10:00", 3));
   expect(await slotsOf(lateBooking.id)).toEqual(slotRun(day, "11:00", 3));
   expect(Date.parse(lateBooking.starts_at)).toBe(seoulMs(day, "11:00"));
+});
+
+const consentBox = (page: Page) => page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ });
+
+test("E2E-25 · 동의한 예약 조건이 바뀌면 입력은 유지하고 동의만 다시 받음 (WEB-06)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const customer = fakeCustomer();
+  const page = await open();
+  const created: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/booking/create")) created.push(request.url());
+  });
+  await openBooking(page, tenantA);
+  await pickSlot(page, { service: tenantA.free, day, time: "10:00" });
+  await fillCustomer(page, customer);
+  await expect(consentBox(page)).toBeChecked();
+
+  try {
+    await setCancellationPolicy(tenantA, "E2E 변경된 취소 안내: 하루 전까지만 취소할 수 있어요.");
+    await submitButton(page, tenantA.free).click();
+    await expect(alertWith(page, "시술 또는 예약 조건이 변경됐어요.")).toBeVisible();
+    await expect(page.getByText("E2E 변경된 취소 안내")).toBeVisible();
+    await expect(page.getByText("예약 조건이 바뀌어 다시 동의가 필요해요.")).toBeVisible();
+    await expect(page.getByLabel("이름", { exact: true })).toHaveValue(customer.name);
+    await expect(page.getByLabel("휴대전화 번호", { exact: true })).toHaveValue(customer.phone);
+    await expect(consentBox(page)).not.toBeChecked();
+    expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === customer.name)).toHaveLength(0);
+
+    // 바뀐 조건을 확인하고 직접 다시 체크해야 제출된다. 체크 없이 시간만 다시 골라서는 요청이 가지 않는다.
+    await page.getByRole("button", { name: "10:00", exact: true }).click();
+    await submitButton(page, tenantA.free).click();
+    expect(await page.locator("form").evaluate((form: HTMLFormElement) => form.checkValidity())).toBe(false);
+    expect(created).toHaveLength(1);
+    await consentBox(page).check();
+    await expect(page.getByText("예약 조건이 바뀌어 다시 동의가 필요해요.")).toHaveCount(0);
+    await submitButton(page, tenantA.free).click();
+    await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
+  } finally {
+    await setCancellationPolicy(tenantA);
+  }
+  const booking = await bookingOf(tenantA, customer.name);
+  expect(await slotsOf(booking.id)).toEqual(slotRun(day, "10:00", 3));
+  expect(created).toHaveLength(2);
+});
+
+for (const reload of [false, true]) {
+  test(`E2E-26 · 네트워크 오류 뒤 시간 충돌에도 입력과 동의 유지${reload ? " (새로고침 포함)" : ""} (WEB-06·NET-01)`, async ({ open, tenantA }) => {
+    const day = tenantA.claimDay();
+    const late = fakeCustomer();
+    const page = await open();
+    let reachServer = false;
+    await page.route("**/api/booking/create", async (route) => {
+      if (reachServer) await route.continue();
+      else await route.abort("failed");
+    });
+    await openBooking(page, tenantA);
+    await pickSlot(page, { service: tenantA.paid, day, time: "10:00" });
+    await fillCustomer(page, late);
+    await submitButton(page, tenantA.paid).click();
+    await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
+
+    const winnerBrowser = await open();
+    await bookAsCustomer(winnerBrowser, tenantA, { service: tenantA.paid, day, time: "10:00" });
+    if (reload) {
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+    }
+
+    reachServer = true;
+    await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+    await expect(alertWith(page, "선택한 시간은 예약할 수 없어요.")).toBeVisible();
+    expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === late.name)).toHaveLength(0);
+    await expect(page.getByLabel("이름", { exact: true })).toHaveValue(late.name);
+    await expect(page.getByLabel("휴대전화 번호", { exact: true })).toHaveValue(late.phone);
+    await expect(page.getByLabel("시술 선택")).toHaveValue(tenantA.paid.id);
+    await expect(consentBox(page)).toBeChecked();
+
+    await page.getByRole("button", { name: "11:00", exact: true }).click();
+    await submitButton(page, tenantA.paid).click();
+    await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
+    expect(await slotsOf((await bookingOf(tenantA, late.name)).id)).toEqual(slotRun(day, "11:00", 3));
+  });
+}
+
+test("E2E-27 · 예약을 마친 뒤 새 예약과 다른 시술에는 이전 동의를 적용하지 않음 (WEB-06)", async ({ open, tenantA }) => {
+  const day = tenantA.claimDay();
+  const page = await open();
+  await bookAsCustomer(page, tenantA, { service: tenantA.free, day, time: "10:00" });
+
+  await openBooking(page, tenantA);
+  await pickSlot(page, { service: tenantA.free, day, time: "11:00" });
+  await expect(page.getByLabel("이름", { exact: true })).toHaveValue("");
+  await expect(consentBox(page)).not.toBeChecked();
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), pendingKey(tenantA.slug))).toBeNull();
+
+  // 같은 화면에서 시술을 바꾸면 다른 조건이므로 다시 동의해야 한다.
+  await fillCustomer(page, fakeCustomer());
+  await expect(consentBox(page)).toBeChecked();
+  await page.getByLabel("시술 선택").selectOption(tenantA.paid.id);
+  await expect(consentBox(page)).not.toBeChecked();
+  await page.getByLabel("시술 선택").selectOption(tenantA.free.id);
+  await expect(consentBox(page)).not.toBeChecked();
 });
 
 test("E2E-11 · 응답 유실 뒤 같은 요청으로 예약 복구 (NET-01)", async ({ open, tenantA }) => {
