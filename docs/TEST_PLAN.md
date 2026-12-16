@@ -179,7 +179,7 @@ PAY-08·PAY-12의 양방향 경합, RACE-08 설정 변경 경합, DATA-02 추가
 
 Vitest의 `bookingRequest`와 Playwright `E2E-15`(데스크톱 Chromium, 예약금 없는 시술, 실제 로컬 PostgreSQL)를 사용한다. 전송 단절과 404 뒤 복구는 기존 E2E-11·12에서 검증한다.
 
-2026-12-17 로컬에서 수정 전 Vitest의 규격 외 응답 8건과 Playwright E2E-15의 복구 안내 검사가 실패했다. 수정 후 Vitest는 UTC·Asia/Seoul 각각 727건, Playwright는 전체 15건이 통과했다. 예약금 시술의 규격 외 응답은 브라우저에서 미실행이다. [검증 기록](WORKLOG.md#2026-12-17--s6-1-비정상-예약-생성-성공-응답-처리-net-01)
+2026-12-17 로컬에서 수정 전 Vitest의 규격 외 응답 8건과 Playwright E2E-15의 복구 안내 검사가 실패했다. 수정 후 Vitest는 UTC·Asia/Seoul 각각 727건, Playwright는 전체 15건이 통과했다. `ci/validation`의 CI에서 `app`·`database`·`e2e`가 모두 성공했고 Playwright 어노테이션에서 15건 통과를 확인했다. 예약금 시술의 규격 외 응답은 브라우저에서 미실행이다. [검증 기록](WORKLOG.md#2026-12-17--s6-1-비정상-예약-생성-성공-응답-처리-net-01)
 
 ## 공통 데이터와 판정 절차
 
