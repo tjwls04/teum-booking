@@ -48,3 +48,14 @@
 - Supabase CLI 3.6.0을 개발 의존성에 고정해 같은 CLI와 Docker 이미지 조합으로 마이그레이션을 재현한다. PostgreSQL 메이저는 원격 개발 DB와 같은 17을 사용한다.
 - 로컬 DB 명령은 TOML과 마이그레이션만 별도 작업 디렉터리로 복사한다. 기존 프로젝트의 환경 파일과 연결 상태를 CLI 실행 범위에서 제외한다. 초기화는 로컬 모드에 고정하며 사용자 인수와 시드를 받지 않는다.
 - DB·API·Auth·Studio·테스트 메일함을 사용하고, 이번 검증에 필요 없는 Edge Runtime과 Analytics 서비스는 끈다. 이메일 확인은 로컬 메일함을 사용한다.
+
+## 2026-12-16 · S3-4 추가 AI 개발 도구 도입 범위
+
+사용자가 1단계 도입을 승인했다. 2단계는 미확정이다.
+
+- 네 저장소(mattpocock/skills, affaan-m/ECC, multica-ai/andrej-karpathy-skills, DietrichGebert/ponytail)를 플러그인으로 설치하지 않는다. 필요한 스킬만 커밋을 고정해 프로젝트에 복사한다. 플러그인은 전역 설치, 자동 업데이트, 훅을 동반할 수 있어 검토하지 않은 지침이 들어올 수 있다.
+- 1단계는 `tdd`, `diagnosing-bugs`, `ponytail-review`다. 기존 인터뷰·설계 검토 스킬과 겹치지 않고 구현, 오류 추적, 변경 검토를 보완한다.
+- andrej-karpathy-skills는 MIT라고 표기하지만 LICENSE 파일이 없고 내용 대부분이 기존 지침과 겹친다. 원문을 복사하지 않고 빠져 있던 원칙 두 가지만 AGENTS.md에 새로 작성했다.
+- ECC의 `tdd-workflow`는 단계별 자동 커밋을 요구하고, `security-review`는 Claude Code의 같은 이름 내장 명령을 대체하며, `postgres-patterns`는 현재의 UUID 키와 맞지 않아 제외했다. 세션을 자동 기록하는 훅도 제외했다.
+- 2단계 후보는 ECC의 `intent-driven-development`와 `production-audit`다. 별도 승인 후 시험하고 기존 절차보다 나은 점이 없으면 도입하지 않는다.
+- 네 저장소에서 PostgreSQL 동시성 테스트를 작성하는 절차는 찾지 못했다. 재실행 가능한 동시성 테스트는 별도 작업으로 다룬다.

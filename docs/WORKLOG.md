@@ -346,3 +346,42 @@ AGENTS.md에 스킬 사용 시점과 우선순위를 두 줄로 추가했고, AI
 - 사용자가 Docker Desktop의 **Localhost by default**를 적용한 뒤 `npm run db:start`로 새 컨테이너를 시작했다. `docker ps`, `docker inspect`, macOS `lsof`에서 API 54321, DB 54322, Studio 54323, 메일함 54324의 호스트 리스너가 `127.0.0.1`과 `::1`로 제한된 것을 확인했다. 나머지 서비스의 포트는 호스트에 게시되지 않았다. Supabase CLI는 여전히 모든 인터페이스에 열린다는 기본 안내를 출력하므로 실제 호스트 리스너를 기준으로 판정했다.
 - Mac에서 네 포트 모두 IPv4·IPv6 루프백으로 TCP 접속이 성공했다. 같은 Mac의 비루프백 IPv4 주소에서는 접속이 거부됐고 비루프백 IPv6 주소에서는 시간이 초과됐다. 별도 LAN 기기의 접속은 미검증이다.
 - Supabase 시작의 헬스체크를 통과했다. PostgreSQL 17.12에서 `select 1`이 성공했고, HTTP 루트 요청에는 API 404, Studio 307, 메일함 200이 응답했다. 기존 SQL 검증·타입 검사·린트는 반복하지 않았다. 검증 후 `npm run db:stop`을 실행했다.
+
+## 2026-12-16 · S3-4 추가 AI 개발 도구 분석 및 1단계 도입
+
+목적: 테스트 주도 개발, 디버깅, 변경 검토 절차를 보강하기 위해 공개 저장소 네 곳을 분석하고, 사용자가 승인한 1단계 구성만 도입했다.
+
+### 출처와 검토
+
+| 저장소 | 확인한 커밋 | 라이선스 | 이번 적용 |
+| --- | --- | --- | --- |
+| mattpocock/skills | `4cf254eb8ad1036500595515332f8b3030c25cce` | MIT | `tdd`, `diagnosing-bugs` |
+| DietrichGebert/ponytail | `c01848810e995f356b91dfcf5d1d24fa8c5dda67` | MIT | `ponytail-review` |
+| multica-ai/andrej-karpathy-skills | `2c606141936f1eeef17fa3043a72095b4765b9c2` | MIT 표기, LICENSE 파일 없음 | 원문 복사 없이 원칙 두 가지를 AGENTS.md에 작성 |
+| affaan-m/ECC | `bf100d562a6643406a67a0ec3c63a6b68058112f` | MIT | 없음(2단계 후보) |
+
+- 설치한 스킬의 원문 전체를 읽었다. 실행 파일은 `diagnosing-bugs/scripts/hitl-loop.template.sh` 하나이며, 사용자 입력을 받아 출력하고 네트워크를 사용하지 않는다.
+- 외부 설치 프로그램과 스크립트는 실행하지 않았다. 해당 커밋의 파일만 내려받았다.
+- 기존 `interview-me`, `grill-me`, `grilling`의 SKILL.md는 확인 시점의 공식본과 같아 변경하지 않았다.
+- 선택과 제외 이유는 [DECISIONS.md](DECISIONS.md)에 기록했다.
+
+### 변경
+
+- `.agents/skills/{tdd,diagnosing-bugs,ponytail-review}/`에 원문과 LICENSE를 두고 `.claude/skills/`에 심볼릭 링크를 추가했다.
+- `ponytail-review/agents/openai.yaml`은 원본에 없는 프로젝트 추가 파일이다. `.claude/settings.json`과 함께 이 스킬의 자동 호출을 막는다.
+- AGENTS.md에 수정 원칙 두 가지를 추가했다. AI_WORKFLOW.md에는 사용 시점과 틈예약 우선 규칙을 추가했다. `tdd` 원문은 DB를 직접 조회하는 검증을 피하라고 하지만, 이 프로젝트의 예약·점유·이벤트 정합성은 직접 조회해 검증하도록 정했다.
+
+### 검증
+
+- 확인함: 원본 11개 파일의 SHA-256 일치, 기존 스킬 3개 변경 없음, 링크 해석, 설정 파일 형식, `npm run lint` 통과.
+- 확인함: 설치 직후 Claude Code 세션의 스킬 목록에 `tdd`와 `diagnosing-bugs`가 나타났고 `ponytail-review`는 나타나지 않았다. 자동 호출 차단 설정과 일치한다.
+- 미실행: TypeScript 변경이 없어 typecheck와 build는 실행하지 않았다. DB에는 접속하지 않았다.
+- 미검증: 세 스킬의 실제 호출, Codex 인식과 자동 호출 차단, Cursor 자체 에이전트의 중복 표시, 우선 규칙의 실제 적용. 새 세션에서 사용자가 확인한다.
+
+### S3-4B~E 실제 호출 검증
+
+- Claude Code에서 `tdd`, `diagnosing-bugs`, `ponytail-review`의 본문이 로드됨을 확인했다. Codex에서도 세 스킬이 직접 로드됨을 사용자가 확인했다(Codex 결과는 사용자 보고이며 이 세션에서 직접 보지 않았다).
+- 양쪽 모두 프로젝트 우선 규칙을 반영한 계획과 검토 기준을 보고했다. 시험한 내용은 준비시간 구간 동시 예약의 테스트 계획(`tdd`), 예약 취소 뒤 시간이 다시 열리지 않는 문제의 최초 진단 단계(`diagnosing-bugs`), 검토 기준 보고(`ponytail-review`)이며, 모두 계획·보고만 했다.
+- Claude Code에서 `ponytail-review`는 모델의 Skill 호출이 `skillOverrides` 설정으로 거절됐고, 사용자가 직접 입력한 `/ponytail-review`는 로드에 성공했다.
+- 미검증: Codex의 자동 호출 차단, Cursor 자체 에이전트의 중복 표시, 실제 테스트 구현과 실행, 내장 `/code-review`·`/security-review` 설명 유지.
+- 이 검증 과정에서 서비스 코드, SQL, DB는 변경하지 않았고 DB에도 접속하지 않았다.
