@@ -105,3 +105,47 @@ jobs:
             echo "Supabase containers remain after stop" >&2
             exit 1
           fi
+
+  e2e:
+    name: Playwright E2E against local Supabase
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # A separate runner and stack: the database job's dedicated-DB checks refuse any extra shop or
+    # session, so browser tests must never share its Supabase instance. No Supabase, PG*, DATABASE_*
+    # or DOCKER_* variables here either: scripts/e2e.mjs refuses to run when any such variable is set
+    # and injects the local-only settings into the app server and the test process itself.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Pre-create the Supabase network with loopback port publishing
+        # Same reason as in the database job: the local DB scripts require a loopback-only DB port.
+        run: |
+          docker network create \
+            --driver bridge \
+            --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 \
+            --label com.supabase.cli.project=teum-booking-local-test \
+            supabase_network_teum-booking-local-test
+      - name: Start local Supabase
+        run: npm run db:start
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E tests
+        # Failures are reported as GitHub annotations by Playwright's github reporter. Traces and
+        # screenshots stay in the runner's test-results directory and are deliberately not uploaded:
+        # they contain session cookies and fake customer data, and this repository is public.
+        run: npm run test:e2e
+      - name: Stop local Supabase and check for leftovers
+        if: always()
+        run: |
+          npm run db:stop
+          leftover=$(docker ps -aq --filter label=com.supabase.cli.project=teum-booking-local-test)
+          if [ -n "$leftover" ]; then
+            echo "Supabase containers remain after stop" >&2
+            exit 1
+          fi
