@@ -57,17 +57,18 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Publish Docker ports on loopback only
+      - name: Pre-create the Supabase network with loopback port publishing
         # scripts/local-test-db.mjs requires the DB port to be bound to 127.0.0.1 or ::1.
-        # Docker Engine on Linux binds 0.0.0.0 by default, so set the daemon default
-        # instead of relaxing that check. Docker Desktop's "Localhost by default" is the macOS equivalent.
+        # Docker Engine on Linux publishes on 0.0.0.0 by default, and the daemon-wide "ip"
+        # option only affects the default bridge, not the user-defined network the Supabase CLI
+        # creates. The CLI reuses an existing network of this name, so create it with a loopback
+        # host binding instead of relaxing the check. Docker Desktop's "Localhost by default" is the macOS equivalent.
         run: |
-          sudo mkdir -p /etc/docker
-          current=$(sudo cat /etc/docker/daemon.json 2>/dev/null || true)
-          [ -n "$current" ] || current='{}'
-          printf '%s' "$current" | jq '. + {"ip": "127.0.0.1"}' | sudo tee /etc/docker/daemon.json >/dev/null
-          sudo systemctl restart docker
-          docker info --format 'Docker {{.ServerVersion}}'
+          docker network create \
+            --driver bridge \
+            --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 \
+            --label com.supabase.cli.project=teum-booking-local-test \
+            supabase_network_teum-booking-local-test
       - name: Start local Supabase
         run: npm run db:start
       - name: SQL regression
