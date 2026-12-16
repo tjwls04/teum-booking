@@ -257,4 +257,4 @@ Vitest의 `bookingRequest`와 Playwright `E2E-15`(데스크톱 Chromium, 예약�
 
 검증 경로는 [R7 SQL](../supabase/verify/r7_deposits.sql)의 기존 RPC와 [Playwright E2E-23](../tests/e2e/booking.spec.ts)의 사업자 예약금 상세다. 기존 권한·상태 전이·경합 검사도 함께 실행한다. 브라우저에서 입력하는 금액은 합성 데이터이며 은행 이체는 발생시키지 않는다.
 
-2026-12-17 로컬에서 SQL 9개와 Playwright 23건이 통과했다. E2E-23은 변경 전 금액 요약 누락을 검출했고 변경 후 데스크톱 Chromium에서 통과했다. 새 과입금 화면 경로의 모바일 검증은 미실행이다. [검증 결과](WORKLOG.md#2026-12-17--s6-5-과입금-기록-pay-0911)
+2026-12-17 로컬에서 SQL 9개와 Playwright 23건이 통과했다. E2E-23은 변경 전 금액 요약 누락을 검출했고 변경 후 데스크톱 Chromium에서 통과했다. [독립 검토](WORKLOG.md#s6-5-독립-검토-claude-code)에서 Pixel 7 에뮬레이션의 모바일 E2E-24를 추가해 대기 중 과입금 → 취소 → 6,500원 수납 → 1,500원 환불 흐름을 통과했다. 가로 넘침 0, 저장 버튼 가림 없음, 네 금액 구분을 확인했다. 실기기는 미검증이다. [검증 결과](WORKLOG.md#2026-12-17--s6-5-과입금-기록-pay-0911)
