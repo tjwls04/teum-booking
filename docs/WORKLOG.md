@@ -792,3 +792,8 @@ Codex가 작성한 S6-5 변경(커밋 `85acc82`)을 Claude Code가 독립 검토
 | `npm run typecheck`, `npm run lint`, `git diff --check` | 통과 |
 
 미검증: 모바일 폼에서의 동의 유지·재동의 안내 문구 배치, 실기기, 실제 네트워크 단절, 운영 DB. main 병합·운영 DB·배포는 하지 않았다. 비공개 `../teum-knowledge`에는 동의 지문 방식과 E2E-10 기대 결과 변경을 후속 반영할 수 있다.
+
+### S6-5·S6-6 GitHub Actions 실행 결과
+
+- `ci/validation`에 푸시한 `f796bd7`(S6-5 구현 `85acc82`, 독립 검토 `009405a` 포함)의 `app` 40초, `database` 148초, `e2e` 127초가 모두 성공했다. Playwright 어노테이션에서 28건 통과(27.3초)를 확인했다. 실패 시에만 실행되는 진단 단계 2개는 건너뛰었다. [GitHub Actions 실행 49880611396](https://github.com/tjwls04/teum-booking/actions/runs/49880611396)
+- 검토 후 로컬 Supabase 스택은 `npm run db:stop`으로 종료했고 프로젝트 컨테이너 잔존은 0이다. main 병합·운영 DB 변경·배포는 하지 않았다.
