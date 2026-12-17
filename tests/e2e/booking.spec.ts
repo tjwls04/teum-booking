@@ -9,6 +9,15 @@ import {
   seoulMs, slotRun, submitButton,
 } from "./support/ui";
 
+// 이 파일의 재전송·충돌만으로도 샵당 분당 생성 30회에 근접한다.
+// 다른 파일과 실행 순서에 따라 한도를 공유하지 않도록 전용 샵을 쓴다.
+test.use({
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright은 첫 인자의 구조 분해로 필요한 fixture를 판단한다.
+  tenantA: async ({}, use, workerInfo) => {
+    await use(await createTenant(`booking${workerInfo.workerIndex}`));
+  },
+});
+
 const alertWith = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
 const pendingKey = (slug: string) => `teum-r5-pending:${slug}`;
 
