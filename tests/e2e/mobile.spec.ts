@@ -198,7 +198,11 @@ test("E2E-31 · 모바일 예약 화면의 계좌 변경 재동의 안내와 체
   try {
     const submit = submitButton(page, tenantA.paid);
     await submit.tap();
-    await expect(page.getByRole("alert").filter({ hasText: "시술 또는 예약 조건이 변경됐어요." })).toBeVisible();
+    const alert = page.getByRole("alert").filter({ hasText: "시술 또는 예약 조건이 변경됐어요." });
+    await expect(alert).toBeVisible();
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    const [alertBox, barBox] = [await alert.boundingBox(), await submit.boundingBox()];
+    expect(alertBox && barBox && alertBox.y + alertBox.height <= barBox.y, "오류 안내가 고정 제출 영역에 가려짐").toBe(true);
     const notice = page.getByRole("status").filter({ hasText: "예약금 입금 계좌가 바뀌었어요." });
     await notice.scrollIntoViewIfNeeded();
     await expect(notice).toBeInViewport({ ratio: 1 });

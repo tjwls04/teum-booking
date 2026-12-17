@@ -258,6 +258,7 @@ export function BookingForm({ slug }: { slug: string }) {
                     </label>
                   </fieldset>
                   <div className={styles.submit} ref={measureBottomBar}>
+                    {message && <p className="auth-error" role="alert">{message}</p>}
                     <button className="auth-button" type="submit" disabled={!localReady || !validTimes?.value.includes(start)}>
                       {service.deposit > 0 ? "예약 신청하기" : "예약하기"}
                     </button>
@@ -265,7 +266,7 @@ export function BookingForm({ slug }: { slug: string }) {
                 </div>
               </form>
             )}
-            {message && <p className="auth-error" role="alert">{message}</p>}
+            {message && !(catalog && service) && <p className="auth-error" role="alert">{message}</p>}
           </>
         )}
       </div>

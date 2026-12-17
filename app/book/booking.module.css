@@ -36,6 +36,10 @@
   background: var(--color-light);
 }
 
+.submit p {
+  margin-bottom: 12px;
+}
+
 .submit button {
   width: 100%;
   min-height: 56px;
@@ -158,6 +162,11 @@
     background: var(--color-light);
     border-top: 1px solid var(--color-field);
     padding: 10px var(--gutter) calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .submit p {
+    max-width: 580px;
+    margin: 0 auto 8px;
   }
 
   .submit button {
