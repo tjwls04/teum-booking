@@ -14,7 +14,7 @@ export function NotificationControl({
   return (
     <form action={submit} aria-busy={pending}>
       {children}
-      <button type="submit" className="text-link" disabled={pending}>{pending ? "저장 중…" : label}</button>
+      <button type="submit" className="status-link" disabled={pending}>{pending ? "저장 중…" : label}</button>
       {error && <p role="alert" className="auth-error">{error}</p>}
     </form>
   );
@@ -114,12 +114,12 @@ export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
 
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <button className="auth-button" type="button" disabled={busy || !registration} onClick={connect}>
           {support === "checking" ? "기기 확인 중…" : "이 기기 연결"}
         </button>
         {hasSubscription && (
-          <button className="text-link" type="button" disabled={busy} onClick={disconnect}>이 기기 연결 해제</button>
+          <button className="status-link" type="button" disabled={busy} onClick={disconnect}>이 기기 연결 해제</button>
         )}
       </div>
       {feedback.text && <p className={feedback.error ? "auth-error" : "auth-notice"} role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}

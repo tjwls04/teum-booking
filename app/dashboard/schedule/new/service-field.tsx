@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { won } from "../../../../lib/booking/types";
 import { depositLabels } from "../../../../lib/dashboard/deposits";
 import { statusLabels } from "../../../../lib/dashboard/schedule";
+import styles from "../../dashboard.module.css";
 
 export type ManualService = { id: string; name: string; revision: number; price_krw: number; deposit_krw: number };
 
@@ -21,14 +22,14 @@ export function ManualServiceField({ services }: { services: ManualService[] }) 
           <option key={service.id} value={`${service.id}:${service.revision}`}>{service.name}</option>
         ))}
       </select>
-      <div role="status" className="border-b border-rule py-2 text-sm">
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
-          <dt className="text-muted">총액</dt><dd className="text-right font-semibold">{won(selected.price_krw)}</dd>
-          <dt className="text-muted">예약금</dt><dd className="text-right font-semibold">{won(selected.deposit_krw)}</dd>
-          <dt className="text-muted">등록 예정 상태</dt>
-          <dd className="state text-right" data-state={selected.deposit_krw > 0 ? "awaiting_transfer" : "confirmed"}>
+      <div role="status" className={styles.serviceSummary}>
+        <dl>
+          <div><dt>총액</dt><dd>{won(selected.price_krw)}</dd></div>
+          <div><dt>예약금</dt><dd>{won(selected.deposit_krw)}</dd></div>
+          <div><dt>등록 예정 상태</dt>
+          <dd className="state" data-state={selected.deposit_krw > 0 ? "awaiting_transfer" : "confirmed"}>
             {selected.deposit_krw > 0 ? depositLabels.awaiting_transfer : statusLabels.confirmed}
-          </dd>
+          </dd></div>
         </dl>
       </div>
     </div>

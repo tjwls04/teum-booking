@@ -7,10 +7,11 @@ import { depositLabels, moneyEventLabels } from "../../../../lib/dashboard/depos
 import { type BookingDetail, seoulDay, statusLabels } from "../../../../lib/dashboard/schedule";
 import { requireShop } from "../../../../lib/dashboard/server";
 import { isUuid } from "../../../../lib/dashboard/settings";
+import styles from "../../dashboard.module.css";
+import { BackLink } from "../../icons";
 import { Heading, ReadError } from "../../section";
 import { Field, ServiceRequestId, SettingsForm } from "../../settings-form";
 import { changeBooking } from "../actions";
-import styles from "../schedule.module.css";
 
 const eventLabels: Record<string, string> = {
   created: "예약 생성", rescheduled: "시간 변경", cancelled: "취소", expired: "만료",
@@ -23,8 +24,8 @@ function Operation({ shop, booking, name, label, children }: {
   shop: string; booking: BookingDetail; name: string; label: string; children?: ReactNode;
 }) {
   return (
-    <details className="border-t border-rule py-2">
-      <summary className="text-link cursor-pointer">{label}</summary>
+    <details className={styles.operation}>
+      <summary>{label}</summary>
       <SettingsForm action={changeBooking} submitLabel={label}>
         <ServiceRequestId initial={randomUUID()} />
         <input type="hidden" name="shop" value={shop} />
@@ -65,63 +66,80 @@ export default async function DetailPage({ params, searchParams }: PageProps<"/d
   if (booking.money_followup_status === "review_needed") fields.push(["금전 후속 상태", "확인 필요"]);
   if (booking.money_followup_status === "resolved_recorded") fields.push(["금전 후속 상태", "처리 기록됨"]);
 
+  const operations = [
+    active && !started && (
+      <Operation key={`move:${booking.revision}`} shop={shop.id} booking={booking} name="move" label="시간 변경">
+        <Field label="새 시작 (서울 시간)" name="start" type="datetime-local" step={900}
+          initial={`${day}T${seoulClock(booking.starts_at)}`} required hint="서울 시간 기준, 15분 단위로 입력해 주세요." />
+      </Operation>
+    ),
+    active && (
+      <Operation key={`cancel:${booking.revision}`} shop={shop.id} booking={booking} name="cancel" label="예약 취소">
+        <Field label="취소 사유" name="reason" maxLength={200} required />
+        {booking.deposit_krw > 0 && <p className="text-sm text-muted">예약을 취소하면 금전 후속 확인이 필요한 건으로 기록돼요.</p>}
+      </Operation>
+    ),
+    started && booking.status === "confirmed" && (
+      <Operation key="complete" shop={shop.id} booking={booking} name="complete" label="시술 완료로 기록" />
+    ),
+    started && booking.status === "confirmed" && (
+      <Operation key="no_show" shop={shop.id} booking={booking} name="no_show" label="노쇼로 기록" />
+    ),
+    correctable && (
+      <Operation key={`correct:${booking.revision}`} shop={shop.id} booking={booking}
+        name="correct" label={`${statusLabels[targetStatus]}로 정정`}>
+        <input type="hidden" name="targetStatus" value={targetStatus} />
+        <Field label="정정 사유" name="reason" maxLength={200} required />
+      </Operation>
+    ),
+  ].filter(Boolean);
+
   return (
     <>
-      <Link href={`/dashboard/schedule?date=${day}`} className="text-link mb-3">일정으로 돌아가기</Link>
-      <Heading title="예약 상세" saved={saved === "1"} />
-      {booking.deposit_krw > 0 && <Link prefetch={false} className="text-link mb-3" href={`/dashboard/deposits/${booking.id}`}>예약금 관리</Link>}
-      <dl className={styles.detail}>
-        <div><dt>상태</dt><dd className="state" data-state={booking.status}>{statusLabels[booking.status]}</dd></div>
-        {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-      </dl>
-      {(booking.cancellation_policy || booking.deposit_policy) && (
-        <details className="border-t border-rule py-2">
-          <summary className="text-link cursor-pointer">예약 당시 안내</summary>
-          <p className="text-sm whitespace-pre-wrap">{booking.cancellation_policy}</p>
-          <p className="text-sm whitespace-pre-wrap">{booking.deposit_policy}</p>
-        </details>
-      )}
-      {active && !started && (
-        <Operation key={`move:${booking.revision}`} shop={shop.id} booking={booking} name="move" label="시간 변경">
-          <Field label="새 시작 (서울 시간)" name="start" type="datetime-local" step={900}
-            initial={`${day}T${seoulClock(booking.starts_at)}`} required />
-        </Operation>
-      )}
-      {active && (
-        <Operation key={`cancel:${booking.revision}`} shop={shop.id} booking={booking} name="cancel" label="예약 취소">
-          <Field label="취소 사유" name="reason" maxLength={200} required />
-          {booking.deposit_krw > 0 && <p className="text-sm text-muted">예약을 취소하면 금전 후속 확인이 필요한 건으로 기록돼요.</p>}
-        </Operation>
-      )}
-      {started && booking.status === "confirmed" && (
-        <>
-          <Operation shop={shop.id} booking={booking} name="complete" label="시술 완료로 기록" />
-          <Operation shop={shop.id} booking={booking} name="no_show" label="노쇼로 기록" />
-        </>
-      )}
-      {correctable && (
-        <Operation key={`correct:${booking.revision}`} shop={shop.id} booking={booking}
-          name="correct" label={`${statusLabels[targetStatus]}로 정정`}>
-          <input type="hidden" name="targetStatus" value={targetStatus} />
-          <Field label="정정 사유" name="reason" maxLength={200} required />
-        </Operation>
-      )}
-      <h2 className="mt-6 mb-2 font-bold text-pine">변경 이력</h2>
-      {booking.events.length === 0 ? <p className="text-muted">기록된 변경이 없어요.</p> : (
-        <ul className={styles.rows}>
-          {booking.events.map((event) => (
-            <li className={styles.row} key={event.id}>
-              <div className="min-w-0">
-                <p className="font-semibold">{eventLabels[event.type] ?? moneyEventLabels[event.type] ?? "예약 이력"}</p>
-                {event.channel && <p className="text-sm text-muted">{event.channel === "kakao" ? "카카오톡" : "전화"}</p>}
-                {event.from && event.to && <p className="text-sm text-muted">{seoulDateTime(event.from)} → {seoulDateTime(event.to)}</p>}
-                {event.reason && <p className="text-sm text-muted">{event.reason}</p>}
-              </div>
-              <span className="text-sm text-muted">{seoulDateTime(event.at)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <BackLink href={`/dashboard/schedule?date=${day}`}>일정으로 돌아가기</BackLink>
+      <Heading title="예약 상세" saved={saved === "1"}
+        actions={booking.deposit_krw > 0 && <Link prefetch={false} className="status-link" href={`/dashboard/deposits/${booking.id}`}>예약금 관리</Link>} />
+      <div className={styles.detailGrid}>
+        <div className={styles.detailMain}>
+          <dl className={styles.detail}>
+            <div><dt>상태</dt><dd className="state" data-state={booking.status}>{statusLabels[booking.status]}</dd></div>
+            {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+          {(booking.cancellation_policy || booking.deposit_policy) && (
+            <details className={styles.operation}>
+              <summary>예약 당시 안내</summary>
+              <p className="text-sm whitespace-pre-wrap">{booking.cancellation_policy}</p>
+              <p className="text-sm whitespace-pre-wrap">{booking.deposit_policy}</p>
+            </details>
+          )}
+        </div>
+        <div className={styles.detailSide}>
+          {operations.length > 0 && (
+            <section aria-labelledby="operations-title">
+              <h2 id="operations-title" className={styles.subTitle}>예약 처리</h2>
+              {operations}
+            </section>
+          )}
+          <section aria-labelledby="history-title">
+            <h2 id="history-title" className={styles.subTitle}>변경 이력</h2>
+            {booking.events.length === 0 ? <p className="text-muted">기록된 변경이 없어요.</p> : (
+              <ul className={styles.history}>
+                {booking.events.map((event) => (
+                  <li key={event.id}>
+                    <div className="min-w-0">
+                      <p className={styles.eventTitle}>{eventLabels[event.type] ?? moneyEventLabels[event.type] ?? "예약 이력"}</p>
+                      {event.channel && <p className={styles.eventNote}>{event.channel === "kakao" ? "카카오톡" : "전화"}</p>}
+                      {event.from && event.to && <p className={styles.eventNote}>{seoulDateTime(event.from)} → {seoulDateTime(event.to)}</p>}
+                      {event.reason && <p className={styles.eventNote}>{event.reason}</p>}
+                    </div>
+                    <time className={styles.eventTime} dateTime={event.at}>{seoulDateTime(event.at)}</time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
     </>
   );
 }
