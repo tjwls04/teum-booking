@@ -13,15 +13,18 @@ export function ServiceRequestId({ initial }: { initial: string }) {
 }
 
 export function SettingsForm({
-  action, submitLabel, children,
+  action, submitLabel, children, wide,
 }: {
   action: SettingsAction;
   submitLabel: string;
   children: ReactNode;
+  /** 두 열 배치가 필요한 화면은 기본 폭 제한을 푼다. */
+  wide?: boolean;
 }) {
   const [state, submit, pending] = useActionState(action, initialState);
   return (
-    <form action={submit} className={styles.form} aria-busy={pending} onReset={(event) => event.preventDefault()}>
+    <form action={submit} className={styles.form} data-wide={wide || undefined} aria-busy={pending}
+      onReset={(event) => event.preventDefault()}>
       {children}
       {state.error && <p className="auth-error" role="alert">{state.error}</p>}
       <div>
