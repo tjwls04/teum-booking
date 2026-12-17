@@ -5,7 +5,7 @@ import { localTestDb } from "../../scripts/local-test-db.mjs";
 import { expect, test } from "./support/fixtures";
 import { bookingById, bookingsOf, createTenant, eventTypes, runId, seedBooking, setCancellationPolicy, slotsOf } from "./support/tenant";
 import {
-  bookAsCustomer, bookingOf, confirmationToken, fakeCustomer, fillCustomer, openBooking, pickSlot,
+  bookAsCustomer, bookingOf, confirmationToken, fakeCustomer, fillCustomer, openBooking, pickDay, pickSlot,
   seoulMs, slotRun, submitButton,
 } from "./support/ui";
 
@@ -33,7 +33,10 @@ test("E2E-05 · 고객 예약과 예약 완료 확인 (WEB-01·SEC-02 일부)", 
   await page.getByLabel("휴대전화 번호", { exact: true }).fill("12345");
   await page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ }).check();
   await submitButton(page, tenantA.free).click();
-  await expect(alertWith(page, "이름과 휴대전화 번호를 확인해 주세요.")).toBeVisible();
+  await expect(alertWith(page, "휴대전화 번호를 확인해 주세요.")).toBeVisible();
+  await expect(page.getByLabel("휴대전화 번호", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  await expect(alertWith(page, "10~11자리")).toBeVisible();
+  await expect(page.getByLabel("휴대전화 번호", { exact: true })).toBeFocused();
   await page.getByLabel("휴대전화 번호", { exact: true }).fill(customer.phone);
   await page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ }).uncheck();
   await submitButton(page, tenantA.free).click();
@@ -290,7 +293,7 @@ test("E2E-09 · 취소 후 해당 시간 재예약 (DATA-03 일부)", async ({ o
   // 점유 중에는 다른 고객에게 그 시간이 보이지 않는다.
   const second = await open();
   await openBooking(second, tenantA);
-  await second.getByLabel("날짜 (서울 시간)").fill(day);
+  await pickDay(second, day);
   await expect(second.getByRole("button", { name: "09:00", exact: true })).toBeVisible();
   await expect(second.getByRole("button", { name: "11:00", exact: true })).toHaveCount(0);
 
@@ -300,14 +303,15 @@ test("E2E-09 · 취소 후 해당 시간 재예약 (DATA-03 일부)", async ({ o
     p_start: null, p_reason: "E2E 재예약 준비", p_key: randomUUID(),
   });
   expect(cancel.error).toBeNull();
-  await second.getByLabel("날짜 (서울 시간)").fill(otherDay);
-  await second.getByLabel("날짜 (서울 시간)").fill(day);
+  await pickDay(second, otherDay);
+  await pickDay(second, day);
   const slot = second.getByRole("button", { name: "11:00", exact: true });
   await expect(slot).toBeVisible();
 
   // 새 고객이 같은 시간에 예약하면 새 예약이 점유하고 옛 예약은 취소로 남는다.
   const replacement = fakeCustomer();
   await slot.click();
+  await second.getByRole("button", { name: "예약자 정보 입력" }).click();
   await fillCustomer(second, replacement);
   await submitButton(second, tenantA.free).click();
   await expect(second).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
@@ -439,7 +443,7 @@ for (const reload of [false, true]) {
     expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === late.name)).toHaveLength(0);
     await expect(page.getByLabel("이름", { exact: true })).toHaveValue(late.name);
     await expect(page.getByLabel("휴대전화 번호", { exact: true })).toHaveValue(late.phone);
-    await expect(page.getByLabel("시술 선택")).toHaveValue(tenantA.paid.id);
+    await expect(page.getByRole("region", { name: "시술 선택" }).locator('button[aria-pressed="true"]')).toHaveAttribute("value", tenantA.paid.id);
     await expect(consentBox(page)).toBeChecked();
 
     await page.getByRole("button", { name: "11:00", exact: true }).click();
@@ -463,9 +467,9 @@ test("E2E-27 · 예약을 마친 뒤 새 예약과 다른 시술에는 이전 �
   // 같은 화면에서 시술을 바꾸면 다른 조건이므로 다시 동의해야 한다.
   await fillCustomer(page, fakeCustomer());
   await expect(consentBox(page)).toBeChecked();
-  await page.getByLabel("시술 선택").selectOption(tenantA.paid.id);
+  await pickSlot(page, { service: tenantA.paid, day, time: "11:00" });
   await expect(consentBox(page)).not.toBeChecked();
-  await page.getByLabel("시술 선택").selectOption(tenantA.free.id);
+  await pickSlot(page, { service: tenantA.free, day, time: "11:00" });
   await expect(consentBox(page)).not.toBeChecked();
 });
 

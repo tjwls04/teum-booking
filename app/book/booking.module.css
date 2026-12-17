@@ -7,37 +7,237 @@
   max-width: 640px;
 }
 
-.content, .review {
+.content,
+.review {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 24px;
 }
 
+.header,
+.row,
+.steps,
+.month {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.header,
+.row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.steps {
+  font-size: 15px;
+  color: var(--color-muted);
+}
+.steps [aria-current] {
+  color: var(--color-pine);
+  font-weight: 630;
+}
 .header h1 {
   font-weight: 490;
 }
 
-.header p {
+.header h1:focus {
+  outline: none;
+}
+.service {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 16px;
+  font-size: 18px;
+  font-weight: 520;
+  border-bottom: 1px solid var(--color-rule);
+}
+.service:first-of-type {
+  margin-top: 10px;
+}
+.service::before {
+  content: "";
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1px solid var(--color-field);
+}
+.service[aria-pressed="true"] {
+  background: #e1ebe1;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+  border-color: transparent;
+}
+.service[aria-pressed="true"]::before {
+  background: white;
+  border: 6px solid var(--color-pine);
+}
+.service b {
+  font-weight: 500;
+  font-size: 17px;
+}
+.main small {
+  font-weight: 400;
+  color: var(--color-muted);
+  font-size: 14px;
+  display: block;
+}
+.month {
+  gap: 6px;
+  font-weight: 540;
+}
+.month span {
+  text-align: center;
+  min-width: 90px;
+}
+.month button {
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+  line-height: 1;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-control);
+}
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 12px 0 20px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.calendar button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 74px;
+  font-size: 20px;
+  font-weight: 520;
+  line-height: 1.25;
+  border-radius: var(--radius-control);
+}
+.calendar span {
+  font-size: 14px;
+  font-weight: 450;
+}
+.calendar small {
+  font-size: 11px;
+  white-space: nowrap;
+  color: inherit;
+}
+.period {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  align-items: baseline;
+}
+.period h3 {
+  font-size: 15px;
+  color: var(--color-muted);
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 16px;
+}
+.fields label {
+  min-width: 0;
+  font-weight: 500;
+}
+.fields input {
+  display: block;
   margin-top: 8px;
+  font-weight: 400;
 }
 
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(318px, 1fr);
+  align-items: start;
   gap: clamp(32px, 6vw, 76px);
   border-top: 1px solid var(--color-pine);
   padding-top: 28px;
 }
 
 .review {
+  position: sticky;
+  top: 24px;
+  gap: 16px;
   padding: clamp(20px, 2vw, 28px);
   border-top: 2px solid var(--color-pine);
   background: var(--color-light);
 }
 
-.submit p {
-  margin-bottom: 12px;
+.review h2 {
+  font-size: 21px;
+}
+.review > p {
+  font-size: 15px;
+  color: var(--color-muted);
+  line-height: 1.65;
+}
+.selected {
+  display: grid;
+  gap: 4px;
+  color: var(--color-accent);
+  font-weight: 520;
+}
+.selected strong {
+  font-size: 19px;
+  font-weight: 560;
+  color: var(--color-pine);
+}
+.details {
+  display: grid;
+  gap: 10px;
+  border-block: 1px solid var(--color-rule);
+  padding-block: 16px;
+}
+
+.details div {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.details dd {
+  text-align: right;
+}
+
+.receipt dd {
+  font-weight: 540;
+}
+.confirmation button {
+  min-height: 48px;
+  font-size: 16px;
+}
+.review .details {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.review .details div:last-child {
+  border-top: 1px solid var(--color-rule);
+  padding-top: 14px;
+  align-items: center;
+  font-weight: 540;
+}
+.review .details div:last-child dd {
+  font-size: 23px;
+}
+.dock {
+  display: grid;
+  gap: 8px;
+}
+.selection {
+  display: none;
+}
+.section p {
+  line-height: 1.7;
+}
+.section h3 {
+  margin-top: 6px;
+  font-size: 17px;
 }
 
 .submit button {
@@ -61,18 +261,9 @@
   letter-spacing: -0.046em;
 }
 
-.review .section legend {
-  font-size: 21px;
-}
-
-.review .section p {
-  line-height: 1.65;
-  font-size: 15px;
-}
-
 .times {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -84,7 +275,22 @@
   color: var(--color-pine);
 }
 
-.time[aria-pressed="false"]:hover {
+.month button:disabled {
+  opacity: 0.4;
+}
+.calendar button[aria-pressed="true"] {
+  background: var(--color-pine);
+  color: white;
+}
+.calendar button:focus-visible {
+  outline-offset: -3px;
+}
+.calendar button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--color-mist);
+}
+.service[aria-pressed="false"]:hover,
+.calendar button[aria-pressed="false"]:hover,
+.time:hover:not([aria-pressed="true"]) {
   background: var(--color-mist);
 }
 
@@ -112,30 +318,89 @@
   accent-color: var(--color-pine);
 }
 
-.details {
-  display: grid;
-  gap: 10px;
-  border-block: 1px solid var(--color-rule);
-  padding-block: 16px;
+@media (max-width: 960px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
 }
-
-.details div {
-  display: grid;
-  grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
-  gap: 12px;
-}
-
-.details dd {
-  text-align: right;
-}
-
 @media (max-width: 800px) {
+  .steps {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .main small {
+    font-size: 13px;
+  }
+  .service {
+    padding: 8px;
+    font-size: 16px;
+    gap: 8px;
+  }
+  .service b {
+    font-size: 15px;
+  }
+  .service:first-of-type {
+    margin-top: 6px;
+  }
+  .month {
+    gap: 4px;
+    font-size: 14px;
+  }
+  .month span {
+    min-width: 78px;
+  }
+  .calendar {
+    margin-inline: min(0px, (100% - 308px) / 2);
+    padding: 8px 0 10px;
+  }
+  .calendar button {
+    font-size: 18px;
+  }
+  .calendar small {
+    font-size: 11px;
+  }
+  .period {
+    grid-template-columns: 38px 1fr;
+  }
+  .times {
+    gap: 6px;
+    font-size: 15px;
+  }
+  .section {
+    gap: 10px;
+  }
+  .selection {
+    display: grid;
+    gap: 2px;
+  }
+  .selection div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .selection strong {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .selection b {
+    flex: none;
+  }
+  .selection span {
+    font-size: 14px;
+    color: var(--color-muted);
+  }
+  .dock {
+    max-width: 580px;
+    margin: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
   .main {
     padding-block: 16px calc(var(--bottom-space) + 24px);
   }
 
   .content {
-    gap: 16px;
+    gap: 14px;
   }
 
   .section legend {
@@ -150,6 +415,7 @@
   }
 
   .review {
+    position: static;
     background: transparent;
     padding: 20px 0 0;
   }
@@ -162,11 +428,6 @@
     background: var(--color-light);
     border-top: 1px solid var(--color-field);
     padding: 10px var(--gutter) calc(12px + env(safe-area-inset-bottom));
-  }
-
-  .submit p {
-    max-width: 580px;
-    margin: 0 auto 8px;
   }
 
   .submit button {
@@ -186,4 +447,57 @@
   .header h1 {
     font-size: 26px;
   }
+}
+
+@media (min-width: 540px) and (max-width: 800px) {
+  .dock:not(:has(p)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+@media (max-height: 500px) and (max-width: 800px) {
+  .selection div,
+  .dock:has(p) .selection {
+    display: none;
+  }
+  .submit {
+    padding-block: 6px calc(6px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 350px) {
+  .times {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .month {
+    gap: 0;
+  }
+  .service b {
+    font-size: 14px;
+  }
+}
+.receipt,
+.transfer {
+  background: var(--color-light);
+  border-top: 2px solid var(--color-pine);
+  padding: clamp(16px, 4vw, 28px);
+  gap: 14px;
+}
+.transfer,
+.cancel {
+  display: grid;
+  gap: 16px;
+}
+.transfer {
+  background: var(--color-mist);
+  border-top: 0;
+}
+.cancel {
+  border-block: 1px solid var(--color-field);
+  padding-block: 24px;
+}
+.receipt dt {
+  color: var(--color-muted);
+}
+.confirmation .content {
+  gap: 18px;
 }

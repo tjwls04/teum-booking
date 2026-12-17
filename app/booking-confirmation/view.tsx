@@ -93,20 +93,22 @@ export function ConfirmationView() {
     }
   }, [confirmingCancel]);
 
+  const awaiting = booking?.status === "pending_deposit" && booking.depositStatus === "awaiting_transfer";
   const reported = booking?.status === "pending_deposit" && booking.depositStatus === "reported";
   const canReport = booking?.canReport ?? (booking?.depositStatus === "awaiting_transfer" && booking.followup === "none"
     && ["pending_deposit", "expired", "cancelled"].includes(booking.status));
+  const lateReport = canReport && (booking?.status === "cancelled" || booking?.status === "expired");
   const currentLabel = reported ? "사업자 입금 확인 대기" : booking ? statusLabels[booking.status] : "예약 확인";
 
   return (
     <main className={`booking-shell ${styles.main} ${styles.confirmation}`}>
       <div className={styles.content} aria-busy={busy}>
         <header className={styles.header}>
-          <h1 className="section-title state" data-state={booking?.status}>{currentLabel}</h1>
+          <h1 aria-live="polite" className="section-title state" data-state={booking?.status}>{currentLabel}</h1>
         </header>
         {booking && (
           <>
-            <dl className={styles.details}>
+            <dl className={`${styles.details} ${styles.receipt}`}>
               <div><dt>샵</dt><dd>{booking.shopName}</dd></div>
               <div><dt>시술</dt><dd>{booking.serviceName}</dd></div>
               <div><dt>방문</dt><dd>{seoulDateTime(booking.startsAt)}</dd></div>
@@ -116,34 +118,35 @@ export function ConfirmationView() {
             </dl>
             {booking.cancelResult === "cancelled" && <p role="status">예약을 취소했어요.</p>}
             {booking.cancelResult === "already_cancelled" && <p role="status">이미 취소된 예약이에요.</p>}
-            {booking.account && (
-              <section className={styles.content}>
-                <h2 className="font-bold text-pine">입금 안내</h2>
+            {awaiting && booking.account && (
+              <section className={styles.transfer}>
+                <h2>입금 안내</h2>
                 <dl className={styles.details}>
                   <div><dt>계좌</dt><dd>{booking.account.bank} {booking.account.number}</dd></div>
                   <div><dt>예금주</dt><dd>{booking.account.holder}</dd></div>
                   {booking.dueAt && <div><dt>신고 기한</dt><dd>{seoulDateTime(booking.dueAt)}</dd></div>}
                 </dl>
                 <p>이체 후 기한 안에 이체 사실을 알려 주세요. 사업자의 확인 후 예약이 확정됩니다.</p>
+                {booking.depositPolicy && <p className="whitespace-pre-wrap text-muted">{booking.depositPolicy}</p>}
               </section>
             )}
             {reported && <p>이체 신고가 접수됐어요. 사업자가 확인할 때까지 방문 시간은 유지됩니다.</p>}
             {booking.status === "expired" && (
-              <p>신고 기한이 지나 방문 시간은 해제됐어요.{canReport && " 이미 이체했다면 아래에서 이체 사실을 알려 주세요."}</p>
+              <p>신고 기한이 지나 방문 시간은 해제됐어요.</p>
             )}
-            {booking.followup === "review_needed" && <p>사업자의 입금 내역 확인이 필요해요. 이체 사실을 알려도 예약은 복원되지 않아요.</p>}
-            {canReport && (
+            {booking.followup === "review_needed" && <p>사업자의 입금 내역 확인이 필요해요. 예약은 복원되지 않아요.</p>}
+            {(awaiting || lateReport) && canReport && (
               <button className="auth-button" type="button" disabled={busy || confirmingCancel} onClick={() => void load("report")}>
-                {busy ? "처리 중…" : "이체 사실 알리기"}
+                {busy ? "처리 중…" : lateReport ? "이미 이체한 내역 알리기" : "이체 사실 알리기"}
               </button>
             )}
-            {booking.deposit > 0 && booking.depositPolicy && <p className="whitespace-pre-wrap text-muted">{booking.depositPolicy}</p>}
             {booking.cancellationPolicy && <p className="whitespace-pre-wrap text-muted">{booking.cancellationPolicy}</p>}
             {booking.deposit > 0 && (
               <p>예약금은 자동 환불되지 않아요. 환불 여부와 금액은 사업자가 확인하고 별도로 처리해요.</p>
             )}
             {booking.cancelBefore ? (
-              <section className={styles.section} aria-label="예약 취소">
+              <section className={styles.cancel} aria-label="예약 취소">
+                <h2>예약 취소 안내</h2>
                 <p>{booking.cancelBefore === booking.startsAt ? "예약 시작" : seoulDateTime(booking.cancelBefore)} 전까지 직접 취소할 수 있어요.</p>
                 {confirmingCancel ? (
                   <>
@@ -163,7 +166,7 @@ export function ConfirmationView() {
                   ? "직접 취소 기한이 지났어요." : "종료된 예약은 직접 취소할 수 없어요."} 사업자에게 문의해 주세요.
               </p>
             )}
-            <p className="text-sm text-muted">이 링크로 예약을 조회하고 기한 내에 취소할 수 있어요. 다른 사람에게 공유하지 마세요.</p>
+            <p className="text-sm text-muted">{booking.cancelBefore ? "이 링크로 예약을 조회하고 기한 내에 취소할 수 있어요." : "이 링크로 예약 내용을 확인할 수 있어요."} 다른 사람에게 공유하지 마세요.</p>
             <button type="button" className="text-link" onClick={async () => {
               try {
                 await navigator.clipboard.writeText(window.location.href);
