@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures";
+import { runId } from "./support/tenant";
 
 test("E2E-04 · 고객 공개 예약 링크 접근 (SEC-01 일부)", async ({ open, tenantA, tenantB }) => {
   const page = await open();
@@ -27,4 +28,32 @@ test("E2E-04 · 고객 공개 예약 링크 접근 (SEC-01 일부)", async ({ op
   await expect(page.getByRole("button", { name: "샵 정보 다시 불러오기" })).toBeVisible();
   const invalid = await page.goto("/book/Invalid_Slug");
   expect(invalid?.status()).toBe(404);
+});
+
+test("E2E-43 · 60일을 주 단위로 살펴본 뒤에도 선택일의 시간을 조회할 수 있다", async ({ open, tenantA }) => {
+  const page = await open();
+  const statuses: number[] = [];
+  await page.setExtraHTTPHeaders({ "x-e2e-trusted-ip": `2001:db8::${runId.slice(0, 4)}:${runId.slice(4)}` });
+  page.on("response", (response) => {
+    if (/\/api\/booking\/(catalog|slots)$/.test(response.url())) statuses.push(response.status());
+  });
+  await page.goto(`/book/${tenantA.slug}`);
+  const next = page.getByRole("button", { name: "다음 7일" });
+  const dates = page.locator("button[data-date]");
+  await expect(dates.last()).toHaveAccessibleName(/ 가능$/);
+  for (let week = 1; week <= 8; week++) {
+    await next.click();
+    await expect(dates.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(dates.first()).toHaveAccessibleName(/ 가능$/);
+    // 각 주를 실제로 읽는 동안 500ms 뒤 시작하는 보조 조회도 실행한다.
+    await page.waitForTimeout(1200);
+  }
+  await expect(next).toBeDisabled();
+  await expect(dates).toHaveCount(4);
+  await dates.last().click();
+  await expect(dates.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "11:00", exact: true })).toBeVisible();
+  expect(statuses.filter((status) => status === 429)).toHaveLength(0);
+  expect(statuses.length).toBeLessThan(45);
+  console.log("E2E-43 조회 응답 수", statuses.length);
 });

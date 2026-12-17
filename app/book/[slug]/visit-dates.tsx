@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { bookingRequest } from "../../../lib/booking/client";
 import styles from "../booking.module.css";
 
@@ -26,9 +26,10 @@ type Props = {
   day: string;
   onSelect: (date: string) => void;
   selectedStatus: string;
+  nextPreview: RefObject<number>;
 };
 
-export function VisitDates({ slug, service, revision, policy, today, lastDay, day, onSelect, selectedStatus }: Props) {
+export function VisitDates({ slug, service, revision, policy, today, lastDay, day, onSelect, selectedStatus, nextPreview }: Props) {
   const offset = (Date.parse(day) - Date.parse(today)) / 86400000;
   const first = shift(today, Math.floor(offset / 7) * 7);
   const days = Array.from({ length: 7 }, (_, i) => shift(first, i)).filter((date) => date <= lastDay);
@@ -46,9 +47,20 @@ export function VisitDates({ slug, service, revision, policy, today, lastDay, da
     setStatuses(cache.current);
     if (selectedStatus === "오류") return;
     let current = true;
-    const timer = window.setTimeout(async () => {
+    // 카탈로그와 시간을 합친 IP당 분당 45회 중 직접 선택에 여유를 남긴다.
+    // 처음에는 한 주의 나머지 6일을 허용하고 이후 3초마다 한 건씩 여유가 생긴다.
+    const interval = 3000;
+    const burst = 6;
+    let timer = window.setTimeout(async function preview() {
       for (let date = first; date <= last; date = shift(date, 1)) {
         if (cache.current[date]) continue;
+        const now = performance.now();
+        const wait = nextPreview.current - (burst - 1) * interval - now;
+        if (wait > 0) {
+          timer = window.setTimeout(preview, Math.ceil(wait));
+          return;
+        }
+        nextPreview.current = Math.max(now, nextPreview.current) + interval;
         const result = await bookingRequest<string[]>("slots", { slug, service, day: date, revision, policy });
         if (!current) return;
         const state = result.ok ? result.data.length ? "가능" : "예약 불가" : "오류";
@@ -58,7 +70,7 @@ export function VisitDates({ slug, service, revision, policy, today, lastDay, da
       }
     }, 500);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [slug, service, revision, policy, day, first, last, selectedStatus]);
+  }, [slug, service, revision, policy, day, first, last, selectedStatus, nextPreview]);
 
   const allClosed = days.every((date) => (date === day ? selectedStatus : statuses[date]) === "예약 불가");
 

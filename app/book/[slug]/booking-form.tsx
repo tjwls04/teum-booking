@@ -38,6 +38,8 @@ export function BookingForm({ slug }: { slug: string }) {
   const [invalid, setInvalid] = useState<"name" | "phone">();
   const heading = useRef<HTMLHeadingElement>(null);
   const submitting = useRef(false);
+  // 시술 변경과 단계 이동으로 달력이 다시 열려도 보조 조회 속도를 유지한다.
+  const nextPreview = useRef(0);
 
   useEffect(() => {
     try {
@@ -239,7 +241,7 @@ export function BookingForm({ slug }: { slug: string }) {
                       </section>
                       <VisitDates key={`${serviceId}:${revision}:${policy}:${slotVersion}`}
                         slug={slug} service={serviceId} revision={service.revision} policy={catalog.policyRevision}
-                        today={catalog.today} lastDay={catalog.lastDay} day={day}
+                        nextPreview={nextPreview} today={catalog.today} lastDay={catalog.lastDay} day={day}
                         selectedStatus={!validTimes ? "" : validTimes.error ? "오류" : validTimes.value.length ? "가능" : "예약 불가"}
                         onSelect={(date) => {
                           if (date === day) return;

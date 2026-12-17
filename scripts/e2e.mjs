@@ -191,7 +191,8 @@ const appEnv = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
   SUPABASE_SECRET_KEY: secretKey,
   BOOKING_APP_ORIGIN: baseUrl,
-  BOOKING_TRUSTED_IP_HEADER: "",
+  // 루프백 서버에서 E2E-43만 이 헤더를 전송한다. 나머지 요청에는 IP 버킷이 없다.
+  BOOKING_TRUSTED_IP_HEADER: "x-e2e-trusted-ip",
   VAPID_PUBLIC_KEY: "",
   VAPID_PRIVATE_KEY: "",
   VAPID_SUBJECT: "",
