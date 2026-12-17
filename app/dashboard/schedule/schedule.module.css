@@ -7,7 +7,9 @@
 }
 
 .toolbar a[aria-current="page"] {
-  box-shadow: inset 0 -2px var(--color-pine);
+  border-bottom: 2px solid var(--color-pine);
+  color: var(--color-pine);
+  font-weight: 600;
 }
 
 .filters {
@@ -32,18 +34,33 @@
   align-content: start;
   justify-items: center;
   gap: 2px;
-  padding: 5px 2px;
+  padding-block: 5px;
   background: var(--color-paper);
   color: var(--color-pine);
   font-size: 13px;
 }
 
 .day a {
-  min-width: 0;
+  min-width: var(--tap);
 }
 
 .day[data-selected="true"] {
-  background: var(--color-mist);
+  background: var(--color-pine);
+  color: white;
+}
+
+.day[data-selected="true"] a {
+  color: inherit;
+  --color-focus: var(--color-mist);
+}
+
+.day a:focus-visible {
+  outline-offset: -3px;
+}
+
+.row[data-block] {
+  background: #e9ebe5;
+  padding-inline: 12px;
 }
 
 .rows {
@@ -61,10 +78,6 @@
   min-height: 48px;
   border-bottom: 1px solid var(--color-rule);
   padding-block: 5px;
-}
-
-.row a {
-  min-width: 0;
 }
 
 .counts {
@@ -97,8 +110,11 @@
 }
 
 @media (max-width: 420px) {
+  .month {
+    margin-inline: min(0px, (100% - 316px) / 2);
+  }
+
   .day {
-    min-height: 47px;
-    font-size: 11px;
+    min-height: 48px;
   }
 }

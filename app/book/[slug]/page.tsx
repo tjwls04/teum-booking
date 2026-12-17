@@ -1,3 +1,4 @@
+import { CustomerHeader } from "../../site-header";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { validSlug } from "../../../lib/booking/types";
@@ -12,5 +13,10 @@ export const metadata: Metadata = {
 export default async function BookingPage({ params }: PageProps<"/book/[slug]">) {
   const { slug } = await params;
   if (!validSlug(slug)) notFound();
-  return <BookingForm key={slug} slug={slug} />;
+  return (
+    <>
+      <CustomerHeader title="고객 예약" />
+      <BookingForm key={slug} slug={slug} />
+    </>
+  );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { dashboardContext } from "../../lib/dashboard/server";
 import { logOut } from "../auth/actions";
@@ -20,19 +21,30 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const unread = typeof count?.data === "number" ? count.data : 0;
 
   return (
-    <main className={`shell ${styles.main}`}>
+    <div className={styles.workspace}>
       <SessionHistory />
-      <div className={styles.account}>
-        <div>
-          <p className="font-semibold text-pine">{shop?.name ?? "사업자 대시보드"}</p>
-          <p className="text-sm text-muted">{user.email}</p>
+      <a className={styles.skip} href="#dashboard-main">본문으로 건너뛰기</a>
+      <DashboardNav hasShop={Boolean(shop)} unread={unread}
+        logout={<AuthForm action={logOut} mode="logout" submitLabel="로그아웃" />} />
+      <main className={styles.main} id="dashboard-main" tabIndex={-1}>
+        <header className={styles.account}>
+          <div>
+            <span className="wordmark-symbol" aria-hidden="true" />
+            <div className={styles.identity}>
+              <strong>{shop?.name ?? "사업자 대시보드"}</strong>
+              <small>{user.email}</small>
+            </div>
+          </div>
+          {shop && (
+            <Link href={`/book/${shop.slug}`} className="text-link">
+              공개 예약 링크 열기 <span aria-hidden="true">↗</span>
+            </Link>
+          )}
+        </header>
+        <div className={styles.content}>
+          {error ? <p className="auth-error" role="alert">샵 정보를 불러오지 못했어요. 새로고침해 주세요.</p> : children}
         </div>
-        <AuthForm action={logOut} mode="logout" submitLabel="로그아웃" />
-      </div>
-      <DashboardNav hasShop={Boolean(shop)} unread={unread} />
-      <div className={styles.content}>
-        {error ? <p className="auth-error" role="alert">샵 정보를 불러오지 못했어요. 새로고침해 주세요.</p> : children}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

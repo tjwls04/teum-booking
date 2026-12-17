@@ -1,3 +1,4 @@
+import { PublicPage } from "../site-header";
 import type { ReactNode } from "react";
 
 export function AuthScreen({
@@ -10,12 +11,12 @@ export function AuthScreen({
   children: ReactNode;
 }) {
   return (
-    <main className="shell auth-area">
+    <PublicPage className="shell auth-area">
       <div className="auth-screen">
         <h1 className="section-title">{title}</h1>
         {description && <p className="auth-description">{description}</p>}
         <div className="auth-content">{children}</div>
       </div>
-    </main>
+    </PublicPage>
   );
 }

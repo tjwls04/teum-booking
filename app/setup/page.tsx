@@ -1,3 +1,4 @@
+import { PublicPage } from "../site-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function SetupPage() {
   return (
-    <main className="shell setup-page">
+    <PublicPage className="shell setup-page">
       <Link href="/" className="text-link">
         <span aria-hidden="true">←</span> 홈으로
       </Link>
@@ -38,6 +39,6 @@ export default function SetupPage() {
           </div>
         </dl>
       </div>
-    </main>
+    </PublicPage>
   );
 }

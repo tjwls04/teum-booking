@@ -24,7 +24,7 @@ export async function Today({ supabase, shop }: Awaited<ReturnType<typeof requir
                   <Link prefetch={false} className="text-link" href={`/dashboard/schedule/${item.id}`}>
                     {seoulClock(item.starts_at)} {item.customer_name} · {item.service_name}
                   </Link>
-                  <span className="text-sm text-muted">{statusLabels[item.status]}</span>
+                  <span className="state text-sm" data-state={item.status}>{statusLabels[item.status]}</span>
                 </li>
               ))}
             </ul>

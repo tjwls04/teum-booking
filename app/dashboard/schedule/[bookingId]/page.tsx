@@ -52,7 +52,6 @@ export default async function DetailPage({ params, searchParams }: PageProps<"/d
   const started = Date.parse(booking.starts_at) <= Date.now();
   const day = seoulDay(new Date(booking.starts_at));
   const fields = [
-    ["상태", statusLabels[booking.status]],
     ["고객", booking.customer_name],
     ["휴대전화 번호", booking.customer_phone],
     ["시술", booking.service_name],
@@ -72,6 +71,7 @@ export default async function DetailPage({ params, searchParams }: PageProps<"/d
       <Heading title="예약 상세" saved={saved === "1"} />
       {booking.deposit_krw > 0 && <Link prefetch={false} className="text-link mb-3" href={`/dashboard/deposits/${booking.id}`}>예약금 관리</Link>}
       <dl className={styles.detail}>
+        <div><dt>상태</dt><dd className="state" data-state={booking.status}>{statusLabels[booking.status]}</dd></div>
         {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
       {(booking.cancellation_policy || booking.deposit_policy) && (

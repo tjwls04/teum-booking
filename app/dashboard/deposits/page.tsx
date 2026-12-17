@@ -36,7 +36,7 @@ export default async function DepositPage({ searchParams }: PageProps<"/dashboar
                     <Link prefetch={false} className="text-link" href={`/dashboard/deposits/${item.id}`}>
                       {item.customer_name} · {item.service_name}
                     </Link>
-                    <p className="text-sm text-muted">{seoulDateTime(item.starts_at)} · {statusLabels[item.status]} · {depositLabels[item.deposit_status]}</p>
+                    <p className="text-sm text-muted">{seoulDateTime(item.starts_at)} · <span className="state" data-state={item.status}>{statusLabels[item.status]}</span> · <span className="state" data-state={item.deposit_status}>{depositLabels[item.deposit_status]}</span></p>
                     {item.status === "pending_deposit" && item.deposit_status === "reported" && item.deposit_due_at &&
                       Date.parse(item.deposit_due_at) <= Date.now() && (
                       <p className="text-sm font-semibold text-pine">입금 확인 지연</p>

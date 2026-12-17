@@ -89,8 +89,8 @@ export default async function DepositDetails({ params, searchParams }: PageProps
         <div><dt>고객</dt><dd>{booking.customer_name}</dd></div>
         <div><dt>시술</dt><dd>{booking.service_name}</dd></div>
         <div><dt>방문</dt><dd>{seoulDateTime(booking.starts_at)}</dd></div>
-        <div><dt>예약 상태</dt><dd>{statusLabels[booking.status]}</dd></div>
-        <div><dt>입금 상태</dt><dd>{depositLabels[booking.deposit_status]}</dd></div>
+        <div><dt>예약 상태</dt><dd className="state" data-state={booking.status}>{statusLabels[booking.status]}</dd></div>
+        <div><dt>입금 상태</dt><dd className="state" data-state={booking.deposit_status}>{depositLabels[booking.deposit_status]}</dd></div>
         <div><dt>설정 예약금</dt><dd>{won(booking.deposit_krw)}</dd></div>
         {actualAmount != null && (
           <div><dt>실제 입금액</dt><dd>{won(actualAmount)}{!verified && " · 차이 기록"}</dd></div>

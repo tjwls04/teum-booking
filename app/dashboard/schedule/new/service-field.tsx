@@ -26,7 +26,7 @@ export function ManualServiceField({ services }: { services: ManualService[] }) 
           <dt className="text-muted">총액</dt><dd className="text-right font-semibold">{won(selected.price_krw)}</dd>
           <dt className="text-muted">예약금</dt><dd className="text-right font-semibold">{won(selected.deposit_krw)}</dd>
           <dt className="text-muted">등록 예정 상태</dt>
-          <dd className="text-right font-semibold text-pine">
+          <dd className="state text-right" data-state={selected.deposit_krw > 0 ? "awaiting_transfer" : "confirmed"}>
             {selected.deposit_krw > 0 ? depositLabels.awaiting_transfer : statusLabels.confirmed}
           </dd>
         </dl>

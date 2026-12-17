@@ -12,7 +12,7 @@ export async function DepositOverview({ supabase, shop }: Awaited<ReturnType<typ
       <h2 className="font-bold text-pine">예약금 상태</h2>
       {error || !counts ? <p className="auth-error">예약금 상태를 불러오지 못했어요.</p> : (
         <>
-          <Link prefetch={false} href={reportedHref} className="text-link text-sm">
+          <Link prefetch={false} href={reportedHref} className="text-link state text-sm" data-state="reported">
             이체 신고 · 입금 확인 대기 {reported}건
           </Link>
           <p className="text-sm text-muted">

@@ -99,10 +99,10 @@ export function ConfirmationView() {
   const currentLabel = reported ? "사업자 입금 확인 대기" : booking ? statusLabels[booking.status] : "예약 확인";
 
   return (
-    <main className={`shell ${styles.main}`}>
+    <main className={`booking-shell ${styles.main} ${styles.confirmation}`}>
       <div className={styles.content} aria-busy={busy}>
         <header className={styles.header}>
-          <h1 className="section-title">{currentLabel}</h1>
+          <h1 className="section-title state" data-state={booking?.status}>{currentLabel}</h1>
         </header>
         {booking && (
           <>

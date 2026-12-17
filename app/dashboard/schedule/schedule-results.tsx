@@ -27,11 +27,11 @@ function ScheduleRows({ bookings, blocks, shopId, day }: {
   return (
     <ul className={styles.rows}>
       {rows.map(({ kind, value }) => (
-        <li className={styles.row} key={`${kind}:${value.id}`}>
+        <li className={styles.row} data-block={kind === "block" || undefined} key={`${kind}:${value.id}`}>
           {kind === "booking" ? (
             <div className="min-w-0">
               <Link prefetch={false} className="text-link" href={`/dashboard/schedule/${value.id}`}>{value.customer_name} · {value.service_name}</Link>
-              <p className="text-sm text-muted">{seoulDateTime(value.starts_at)} · {statusLabels[value.status]}</p>
+              <p className="text-sm text-muted">{seoulDateTime(value.starts_at)} · <span className="state" data-state={value.status}>{statusLabels[value.status]}</span></p>
             </div>
           ) : (
             <>

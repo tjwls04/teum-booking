@@ -1,30 +1,225 @@
-.main {
-  min-height: calc(100svh - 154px);
-  padding-block: 32px 72px;
+.workspace {
+  --side: 232px;
+  --pad: clamp(32px, 4.15vw, 72px);
 }
 
-.account {
+.skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  padding: 12px 16px;
+  background: var(--color-light);
+}
+
+.skip:not(:focus) {
+  transform: translateY(-150%);
+}
+
+.sidebar {
+  --color-focus: var(--color-mist);
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: var(--side);
+  padding: 16px 18px 24px;
+  overflow: auto;
+  background: var(--color-pine);
+  color: var(--color-paper);
+}
+
+.sidebar > a {
+  margin: 4px 14px 36px;
+  color: inherit;
+}
+
+.sidebar svg, .dialog svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.item, .logout button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 50px;
+  margin-bottom: 4px;
+  padding-inline: 16px;
+  border-radius: var(--radius-control);
+  font-weight: 470;
+}
+
+.count {
+  margin-left: auto;
+  color: #f4d29b;
+}
+
+.settings {
+  margin-block: 28px;
+  border-top: 1px solid #42564f;
+  padding-top: 24px;
+}
+
+.settings p {
+  margin: 0 16px 12px;
+  color: #b4c8bd;
+  font-size: 14px;
+}
+
+.logout {
+  position: relative;
+  margin-top: auto;
+}
+
+.logout svg {
+  position: absolute;
+  bottom: 19px;
+  left: 16px;
+  pointer-events: none;
+}
+
+.logout button {
+  border: 0;
+  padding-left: 50px;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+}
+
+.sidebar .logout p {
+  color: var(--color-paper);
+}
+
+.more {
+  display: none;
+}
+
+.dialog {
+  width: min(460px, 100% - 32px);
+  max-height: 90dvh;
+  margin: auto;
+  border-radius: var(--radius-control);
+  padding: 16px 20px 24px;
+  color: var(--color-pine);
+  background: var(--color-light);
+}
+
+.dialog::backdrop {
+  background: #0d201ec2;
+}
+
+.dialog > :first-child button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  place-items: center;
+  width: var(--tap);
+  min-height: var(--tap);
+}
+
+.sidebar .item, .sidebar .logout button {
+  color: #e2eae4;
+}
+
+.sidebar .item:hover, .sidebar .logout button:enabled:hover {
+  background: #304b43;
+}
+
+.sidebar .item:is([aria-current], [data-active="true"]) {
+  background: #35564a;
+  color: white;
+}
+
+.dialog .item:is([aria-current], :hover), .dialog .logout button:enabled:hover {
+  background: var(--color-mist);
+  color: var(--color-pine);
+}
+
+.dialog .logout {
+  border-top: 1px solid var(--color-rule);
+  padding-top: 8px;
+}
+
+.main {
+  max-width: 1500px;
+  min-height: 100svh;
+  margin-left: var(--side);
+  padding: 0 var(--pad) 60px;
+}
+
+.account, .account > div, .identity {
+  display: flex;
   align-items: center;
   gap: 16px;
 }
 
-.navigation {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 clamp(14px, 3vw, 32px);
-  margin-block: 16px 36px;
-  border-block: 1px solid var(--color-rule);
+.account {
+  justify-content: space-between;
+  min-height: 84px;
+  border-bottom: 1px solid var(--color-rule);
+  padding-block: 8px;
 }
 
-.navigation a[aria-current="page"] {
-  box-shadow: inset 0 -2px var(--color-pine);
-  text-decoration: none;
+.account > div {
+  min-width: 0;
+}
+
+.account strong {
+  font-size: 19px;
+  font-weight: 540;
+}
+
+.account small {
+  border-left: 1px solid var(--color-rule);
+  padding-left: 16px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.account > div > span {
+  display: none;
+}
+
+.account a {
+  flex: none;
+  color: inherit;
 }
 
 .content {
+  margin-top: 36px;
+}
+
+.content > :is(form, section, dl) {
   max-width: 760px;
+}
+
+.content h2 {
+  font-weight: 550;
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 34%);
+  align-items: start;
+  gap: 5%;
+}
+
+.overview h2 {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--color-pine);
+  padding-bottom: 16px;
+}
+
+.overview section:last-child {
+  background: #e0e9df;
+  padding: 16px 20px 8px;
+  border-bottom: 0;
 }
 
 .heading {
@@ -32,7 +227,133 @@
 }
 
 .heading h1 {
-  font-size: clamp(30px, 5vw, 46px);
+  font-size: 40px;
+  font-weight: 500;
+}
+
+@media (max-width: 1200px) {
+  .workspace {
+    --side: 192px;
+    --pad: 32px;
+  }
+}
+
+@media (max-width: 990px) {
+  .workspace {
+    --side: 0px;
+  }
+
+  .sidebar {
+    --docked: 1;
+    inset: auto 0 0;
+    width: 100%;
+    padding: 0 0 env(safe-area-inset-bottom);
+    overflow: visible;
+  }
+
+  .sidebar > a, .sidebar > .logout, .settings {
+    display: none;
+  }
+
+  .navigation {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .navigation .item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 66px;
+    margin: 0;
+    border-radius: 0;
+    padding: 8px 0;
+    font-size: 13px;
+    outline-offset: -4px;
+  }
+
+  .count {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 11px);
+    font-size: 12px;
+  }
+
+  .main {
+    padding-bottom: calc(var(--bottom-space) + 32px);
+  }
+
+  .identity {
+    display: grid;
+    gap: 0;
+  }
+
+  .account small {
+    font-size: 12px;
+    border: 0;
+    padding: 0;
+  }
+
+  .account > div > span {
+    display: block;
+    width: 17px;
+    height: 17px;
+    flex: none;
+  }
+}
+
+@media (max-width: 780px) {
+  .main {
+    --pad: var(--gutter);
+    max-width: 600px;
+    margin-inline: auto;
+  }
+
+  .account {
+    min-height: 62px;
+  }
+
+  .account, .account > div {
+    gap: 8px;
+  }
+
+  .account strong {
+    font-size: 17px;
+  }
+
+  .account a {
+    gap: 4px;
+    font-size: 13px;
+  }
+
+  .content {
+    margin-top: 20px;
+  }
+
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .overview section:last-child {
+    order: -1;
+    margin-bottom: 20px;
+    padding: 12px 16px 4px;
+  }
+
+  .overview section:last-child h2 {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    font-size: 18px;
+  }
+
+  .heading h1 {
+    font-size: clamp(24px, 6vw, 30px);
+  }
 }
 
 .form {
@@ -44,12 +365,12 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 18px;
+  gap: 16px;
 }
 
 .group {
   display: grid;
-  gap: 18px;
+  gap: 16px;
   min-width: 0;
   border-top: 1px solid var(--color-rule);
   padding-block: 16px 4px;
@@ -58,7 +379,8 @@
 .group legend {
   padding-right: 12px;
   color: var(--color-pine);
-  font-weight: 700;
+  font-weight: 540;
+  font-size: 18px;
 }
 
 .service {
@@ -93,10 +415,6 @@
 }
 
 @media (max-width: 560px) {
-  .main {
-    padding-block-start: 22px;
-  }
-
   .fields {
     grid-template-columns: minmax(0, 1fr);
   }

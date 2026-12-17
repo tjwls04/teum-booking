@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { bookingRequest } from "../../../lib/booking/client";
 import { type BookingRequest, bookingTerms, type Catalog, consentVersion, seoulClock, validToken, won } from "../../../lib/booking/types";
+import { measureBottomBar } from "../../bottom-bar";
 import styles from "../booking.module.css";
 
 // 고객이 동의한 조건은 새로고침 뒤에도 동의를 비교하는 데만 쓰고 서버로 보내지 않는다.
@@ -156,7 +157,7 @@ export function BookingForm({ slug }: { slug: string }) {
 
   const validTimes = times?.key === slotKey ? times : undefined;
   return (
-    <main className={`shell ${styles.main}`}>
+    <main className={`booking-shell ${styles.main}`}>
       <div className={styles.content}>
         <header className={styles.header}>
           <h1 className="section-title">{catalog?.name ?? "고객 예약"}</h1>
@@ -182,80 +183,86 @@ export function BookingForm({ slug }: { slug: string }) {
             {!catalog && !catalogError && <p role="status">샵 정보를 불러오는 중이에요.</p>}
             {catalog && !catalog.services.length && <p>현재 예약할 수 있는 시술이 없어요.</p>}
             {catalog && service && (
-              <form onSubmit={submit} className={styles.content}>
-                <fieldset className={styles.section}>
-                  <legend>시술</legend>
-                  <label className="grid gap-2">
-                    시술 선택
-                    <select className="auth-input" value={serviceId} onChange={(event) => { setService(event.currentTarget.value); setStart(""); setConsent(undefined); }}>
-                      {catalog.services.map((item) => <option key={item.id} value={item.id}>{item.name} · {won(item.price)}</option>)}
-                    </select>
-                  </label>
-                  {service.description && <p className="whitespace-pre-wrap text-muted">{service.description}</p>}
-                  <p className="text-sm text-muted">시술 {service.duration}분 · 준비 {service.buffer}분</p>
-                </fieldset>
-                <fieldset className={styles.section}>
-                  <legend>방문 날짜와 시간</legend>
-                  <label className="grid gap-2">
-                    날짜 (서울 시간)
-                    <input className="auth-input" type="date" value={day} min={catalog.today} max={catalog.lastDay}
-                      required onChange={(event) => { setDay(event.currentTarget.value); setStart(""); }} />
-                  </label>
-                  {day && !validTimes && <p role="status">가능한 시간을 불러오는 중이에요.</p>}
-                  {validTimes?.error && (
-                    <>
-                      <p className="auth-error" role="alert">{validTimes.error}</p>
-                      <button type="button" className="text-link" onClick={() => {
-                        setStart("");
-                        refreshCatalog({ slug });
-                        refreshSlots((value) => value + 1);
-                      }}>예약 조건 다시 불러오기</button>
-                    </>
-                  )}
-                  {validTimes && !validTimes.error && !validTimes.value.length && <p>이 날짜에 예약 가능한 시간이 없어요.</p>}
-                  <div className={styles.times}>
-                    {validTimes?.value.map((time) => (
-                      <button className={styles.time} type="button" key={time} aria-pressed={start === time} onClick={() => setStart(time)}>
-                        {seoulClock(time)}
-                      </button>
-                    ))}
+              <form onSubmit={submit} className={styles.layout}>
+                <div className={styles.content}>
+                  <fieldset className={styles.section}>
+                    <legend>시술</legend>
+                    <label className="grid gap-2">
+                      시술 선택
+                      <select className="auth-input" value={serviceId} onChange={(event) => { setService(event.currentTarget.value); setStart(""); setConsent(undefined); }}>
+                        {catalog.services.map((item) => <option key={item.id} value={item.id}>{item.name} · {won(item.price)}</option>)}
+                      </select>
+                    </label>
+                    {service.description && <p className="whitespace-pre-wrap text-muted">{service.description}</p>}
+                    <p className="text-sm text-muted">시술 {service.duration}분 · 준비 {service.buffer}분</p>
+                  </fieldset>
+                  <fieldset className={styles.section}>
+                    <legend>방문 날짜와 시간</legend>
+                    <label className="grid gap-2">
+                      날짜 (서울 시간)
+                      <input className="auth-input" type="date" value={day} min={catalog.today} max={catalog.lastDay}
+                        required onChange={(event) => { setDay(event.currentTarget.value); setStart(""); }} />
+                    </label>
+                    {day && !validTimes && <p role="status">가능한 시간을 불러오는 중이에요.</p>}
+                    {validTimes?.error && (
+                      <>
+                        {validTimes.error !== message && <p className="auth-error" role="alert">{validTimes.error}</p>}
+                        <button type="button" className="text-link" onClick={() => {
+                          setStart("");
+                          refreshCatalog({ slug });
+                          refreshSlots((value) => value + 1);
+                        }}>예약 조건 다시 불러오기</button>
+                      </>
+                    )}
+                    {validTimes && !validTimes.error && !validTimes.value.length && <p>이 날짜에 예약 가능한 시간이 없어요.</p>}
+                    <div className={styles.times}>
+                      {validTimes?.value.map((time) => (
+                        <button className={styles.time} type="button" key={time} aria-pressed={start === time} onClick={() => setStart(time)}>
+                          {seoulClock(time)}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                </div>
+                <div className={styles.review}>
+                  <fieldset className={styles.section}>
+                    <legend>예약 조건</legend>
+                    <p>총 {won(service.price)} · 예약금 {won(service.deposit)}</p>
+                    {service.deposit > 0 && (
+                      <>
+                        <p>예약금 이체 후 잔액은 {won(service.price - service.deposit)}입니다. 예약 신청 후 최대 {catalog.reportMinutes}분 이내이며 방문 시작 전에 이체 사실을 알려야 해요. 사업자가 입금을 확인하면 예약이 확정됩니다.</p>
+                        <p className="whitespace-pre-wrap text-muted">{catalog.depositPolicy}</p>
+                      </>
+                    )}
+                    <p className="text-muted">
+                      {service.deposit > 0 && "입금 대기 중에는 예약 시작 전까지 직접 취소할 수 있어요. "}
+                      {catalog.cancellationMinutes === 0
+                        ? "확정 예약은 시작 전까지 직접 취소할 수 있어요."
+                        : `확정 예약은 시작 ${catalog.cancellationMinutes}분 전부터 직접 취소할 수 없어요.`}
+                    </p>
+                    {catalog.cancellationPolicy && <p className="whitespace-pre-wrap text-muted">{catalog.cancellationPolicy}</p>}
+                  </fieldset>
+                  <fieldset className={styles.section}>
+                    <legend>예약자 정보</legend>
+                    <label className="grid gap-2">이름<input className="auth-input" name="name" autoComplete="name"
+                      maxLength={60} value={customerName} onChange={(event) => setCustomerName(event.currentTarget.value)} required /></label>
+                    <label className="grid gap-2">휴대전화 번호<input className="auth-input" name="phone" type="tel" autoComplete="tel-national"
+                      maxLength={20} value={customerPhone} onChange={(event) => setCustomerPhone(event.currentTarget.value)} required /></label>
+                    {termsChanged && <p className="auth-notice" role="status">{accountChanged
+                      ? "예약금 입금 계좌가 바뀌었어요. 위 예약 조건을 확인하고 다시 동의해 주세요. 새 계좌는 예약 신청 후 확인할 수 있어요."
+                      : "예약 조건이 바뀌어 다시 동의가 필요해요. 위 내용을 확인하고 다시 체크해 주세요."}</p>}
+                    <label className={styles.choice}>
+                      <input type="checkbox" name="consent" value="yes" required checked={consented}
+                        onChange={(event) => setConsent(event.currentTarget.checked ? { terms, accountRevision } : undefined)} />
+                      <span>예약 조건을 확인했으며, 예약 처리 및 문의 대응을 위한 이름·휴대전화 번호 수집과 이용에 동의합니다. (필수)</span>
+                    </label>
+                  </fieldset>
+                  <div className={styles.submit} ref={measureBottomBar}>
+                    <button className="auth-button" type="submit" disabled={!localReady || !validTimes?.value.includes(start)}>
+                      {service.deposit > 0 ? "예약 신청하기" : "예약하기"}
+                    </button>
                   </div>
-                </fieldset>
-                <fieldset className={styles.section}>
-                  <legend>예약 조건</legend>
-                  <p>총 {won(service.price)} · 예약금 {won(service.deposit)}</p>
-                  {service.deposit > 0 && (
-                    <>
-                      <p>예약금 이체 후 잔액은 {won(service.price - service.deposit)}입니다. 예약 신청 후 최대 {catalog.reportMinutes}분 이내이며 방문 시작 전에 이체 사실을 알려야 해요. 사업자가 입금을 확인하면 예약이 확정됩니다.</p>
-                      <p className="whitespace-pre-wrap text-muted">{catalog.depositPolicy}</p>
-                    </>
-                  )}
-                  <p className="text-muted">
-                    {service.deposit > 0 && "입금 대기 중에는 예약 시작 전까지 직접 취소할 수 있어요. "}
-                    {catalog.cancellationMinutes === 0
-                      ? "확정 예약은 시작 전까지 직접 취소할 수 있어요."
-                      : `확정 예약은 시작 ${catalog.cancellationMinutes}분 전부터 직접 취소할 수 없어요.`}
-                  </p>
-                  {catalog.cancellationPolicy && <p className="whitespace-pre-wrap text-muted">{catalog.cancellationPolicy}</p>}
-                </fieldset>
-                <fieldset className={styles.section}>
-                  <legend>예약자 정보</legend>
-                  <label className="grid gap-2">이름<input className="auth-input" name="name" autoComplete="name"
-                    maxLength={60} value={customerName} onChange={(event) => setCustomerName(event.currentTarget.value)} required /></label>
-                  <label className="grid gap-2">휴대전화 번호<input className="auth-input" name="phone" type="tel" autoComplete="tel-national"
-                    maxLength={20} value={customerPhone} onChange={(event) => setCustomerPhone(event.currentTarget.value)} required /></label>
-                  {termsChanged && <p className="auth-notice" role="status">{accountChanged
-                    ? "예약금 입금 계좌가 바뀌었어요. 위 예약 조건을 확인하고 다시 동의해 주세요. 새 계좌는 예약 신청 후 확인할 수 있어요."
-                    : "예약 조건이 바뀌어 다시 동의가 필요해요. 위 내용을 확인하고 다시 체크해 주세요."}</p>}
-                  <label className={styles.choice}>
-                    <input type="checkbox" name="consent" value="yes" required checked={consented}
-                      onChange={(event) => setConsent(event.currentTarget.checked ? { terms, accountRevision } : undefined)} />
-                    <span>예약 조건을 확인했으며, 예약 처리 및 문의 대응을 위한 이름·휴대전화 번호 수집과 이용에 동의합니다. (필수)</span>
-                  </label>
-                </fieldset>
-                <button className="auth-button" type="submit" disabled={!localReady || !validTimes?.value.includes(start)}>
-                  {service.deposit > 0 ? "예약 신청하기" : "예약하기"}
-                </button>
+                </div>
               </form>
             )}
             {message && <p className="auth-error" role="alert">{message}</p>}

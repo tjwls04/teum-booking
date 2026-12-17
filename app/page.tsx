@@ -1,9 +1,10 @@
+import { PublicPage } from "./site-header";
 import Image from "next/image";
 import Link from "next/link";
 
 export default function HomePage() {
   return (
-    <main>
+    <PublicPage className="bg-pine">
       <section className="shell hero" aria-labelledby="home-title">
         <div className="hero-copy">
           <p className="eyebrow">샵인샵 · 1인 프리랜서</p>
@@ -58,6 +59,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-    </main>
+    </PublicPage>
   );
 }
