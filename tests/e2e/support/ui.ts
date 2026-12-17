@@ -14,11 +14,29 @@ export async function openBooking(page: Page, tenant: Tenant) {
   await expect(page.getByRole("heading", { level: 1, name: tenant.shopName })).toBeVisible();
 }
 
+export async function pickDay(page: Page, day: string) {
+  const first = await page.locator("[data-date]").first().getAttribute("data-date");
+  if (!first) throw new Error("방문 날짜를 찾을 수 없어요.");
+  const weeks = Math.floor((Date.parse(day) - Date.parse(first)) / (7 * 86400000));
+  for (let i = 0; i < Math.abs(weeks); i++) {
+    await page.getByRole("button", { name: weeks > 0 ? "다음 7일" : "이전 7일" }).click();
+  }
+  const date = page.locator(`button[data-date="${day}"]`);
+  await date.click();
+  await expect(date).toHaveAttribute("aria-pressed", "true");
+}
+
 export async function pickSlot(page: Page, options: { service: Service; day: string; time: string }) {
-  await page.getByLabel("시술 선택").selectOption(options.service.id);
-  await page.getByLabel("날짜 (서울 시간)").fill(options.day);
+  const edit = page.getByRole("button", { name: "시술·일정 변경" });
+  if (await edit.isVisible()) await edit.click();
+  const item = page.locator(`button[value="${options.service.id}"]`);
+  await item.click();
+  await expect(item).toHaveAttribute("aria-pressed", "true");
+  await pickDay(page, options.day);
   await page.getByRole("button", { name: options.time, exact: true }).click();
   await expect(page.getByRole("button", { name: options.time, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "예약자 정보 입력" }).click();
+  await expect(page.getByLabel("이름", { exact: true })).toBeVisible();
 }
 
 export async function fillCustomer(page: Page, customer: { name: string; phone: string }) {
