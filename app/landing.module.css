@@ -319,6 +319,9 @@
 .split li span {
   color: #cbdbd1;
 }
+.split li span {
+  flex: none;
+}
 .split li p {
   margin-top: 8px;
 }

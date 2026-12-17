@@ -20,7 +20,7 @@ async function openForm(page: Page) {
   await expect(button(page, "11:45")).toBeVisible();
 }
 
-test("고객 예약 · 연말 날짜 범위와 오전·오후, 단계 이동과 입력 유지", async ({ page }) => {
+test("E2E-38 · 고객 예약 · 연말 날짜 범위와 오전·오후, 단계 이동과 입력 유지", async ({ page }) => {
   await openForm(page);
   const next = button(page, "예약자 정보 입력");
   await expect(next).toBeDisabled();
@@ -53,7 +53,7 @@ test("고객 예약 · 연말 날짜 범위와 오전·오후, 단계 이동과 
   await expect(page.getByRole("checkbox")).toBeChecked();
 });
 
-test("모바일 고객 예약 · 하단 요약과 오류, 응답 유실·재동의 복구", async ({ page }) => {
+test("E2E-39 · 모바일 고객 예약 · 하단 요약과 오류, 응답 유실·재동의 복구", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 600 });
   await openForm(page);
   const requests: { body: string | null; authorization: string }[] = [];
@@ -101,7 +101,7 @@ test("모바일 고객 예약 · 하단 요약과 오류, 응답 유실·재동�
   expect(requests).toHaveLength(2);
 });
 
-test("이체 안내는 입금 전만 표시하고 취소 뒤 이미 보낸 금액의 신고는 유지", async ({ page }) => {
+test("E2E-40 · 이체 안내는 입금 전만 표시하고 취소 뒤 이미 보낸 금액의 신고는 유지", async ({ page }) => {
   const data = {
     shopName: catalog.name, serviceName: "테스트", startsAt: "2027-01-05T12:00:00+09:00", deposit: 5000,
     price: 30000, depositPolicy: catalog.depositPolicy, phoneLast4: "0000", followup: "none",
@@ -125,7 +125,7 @@ test("이체 안내는 입금 전만 표시하고 취소 뒤 이미 보낸 금�
   await expect(button(page, "이미 이체한 내역 알리기")).toBeVisible();
 });
 
-test("시간 재조회와 충돌 · 예약 불가와 조회 오류 구분, 같은 조건의 재선택은 동의 유지", async ({ page }) => {
+test("E2E-41 · 시간 재조회와 충돌 · 예약 불가와 조회 오류 구분, 같은 조건의 재선택은 동의 유지", async ({ page }) => {
   await openForm(page);
   await page.route("**/api/booking/slots", (route) => route.abort(), { times: 1 });
   await page.locator('[data-date="2026-12-30"]').click();
@@ -152,7 +152,7 @@ test("시간 재조회와 충돌 · 예약 불가와 조회 오류 구분, 같�
   await expect(button(page, "예약 신청하기")).toBeEnabled();
 });
 
-test("고객 예약 · 표시된 일주일이 모두 예약 불가여도 다음 주 선택 가능", async ({ page }) => {
+test("E2E-42 · 고객 예약 · 표시된 일주일이 모두 예약 불가여도 다음 주 선택 가능", async ({ page }) => {
   await page.route("**/api/booking/catalog", (route) => route.fulfill({ json: catalog }));
   await page.route("**/api/booking/slots", (route) => {
     const { day } = route.request().postDataJSON();

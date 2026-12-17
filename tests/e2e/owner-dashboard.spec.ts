@@ -196,7 +196,10 @@ test("E2E-35 · 첫 샵 등록부터 예약 링크 확인까지 단계 안내가
   // 안내에 나온 링크가 실제로 고객 예약 화면을 연다.
   await guide.getByRole("link", { name: "고객 예약 화면 열기" }).click();
   await expect(page).toHaveURL(new RegExp(`/book/${slug}$`));
-  await expect(page.getByRole("option", { name: "첫 시술 · 30,000원" })).toHaveCount(1);
+  const service = page.getByRole("region", { name: "시술 선택" }).getByRole("button");
+  await expect(service).toHaveCount(1);
+  await expect(service).toHaveAccessibleName("첫 시술 시술 30분 · 준비 0분 30,000원");
+  await expect(service).toHaveAttribute("aria-pressed", "true");
 
   // 좁은 화면에서도 단계 안내가 넘치지 않는다.
   await page.goto("/dashboard");
@@ -256,6 +259,17 @@ test("E2E-37 · 사업자 설정 화면은 모든 폭에서 넘치지 않고 키
       await expectNoHorizontalOverflow(page);
       expect(await tinyTargets(page), `${screen} ${width}px 작은 터치 대상`).toEqual([]);
     }
+  }
+
+  // 사이드바를 쓰는 화면에서도 일부만 보이는 안내 입력창까지 온전히 드러나야 한다.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/dashboard/policy");
+  await page.getByLabel("입금 확인 요청 기한").focus();
+  for (const label of ["취소 안내", "예약금 안내"]) {
+    await page.keyboard.press("Tab");
+    const field = page.getByLabel(label, { exact: true });
+    await expect(field).toBeFocused();
+    await expect(field).toBeInViewport({ ratio: 1, timeout: 2000 });
   }
 
   // 입력 칸에서 Tab으로 이동하면 3px 초점 윤곽이 보이고 저장 버튼에 닿는다.
