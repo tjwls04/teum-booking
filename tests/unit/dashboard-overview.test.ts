@@ -57,7 +57,7 @@ describe("사업자 홈의 입금 확인", () => {
     }));
     const html = renderToStaticMarkup(await DepositOverview(context({ counts: { reported: 4, waiting: 2 }, items })));
     expect(html).toContain("<em>4건</em>");
-    expect(html).toContain("나머지 1건");
+    expect(html).toContain('aria-label="확인할 입금 모두 보기" href="/dashboard/deposits?tab=reported"');
     const rows = html.match(/<li>.*?<\/li>/g) ?? [];
     expect(rows).toHaveLength(3);
     for (const [index, amount] of ["5,000원", "10,000원", "15,000원"].entries()) {
@@ -65,6 +65,6 @@ describe("사업자 홈의 입금 확인", () => {
       expect(rows[index]).toContain(`>${amount}</strong>`);
     }
     expect(html).not.toContain("손님4");
-    expect(html).toContain("입금 대기</dt><dd>2건");
+    expect(html).not.toContain("입금 대기</dt>");
   });
 });

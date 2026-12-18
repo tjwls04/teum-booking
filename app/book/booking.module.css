@@ -141,6 +141,7 @@
   grid-template-columns: 1fr 1.3fr;
   gap: 16px;
 }
+.fields > div,
 .fields label {
   min-width: 0;
   font-weight: 500;
@@ -161,6 +162,8 @@
 }
 
 .review {
+  grid-column: 2;
+  grid-row: 1;
   position: sticky;
   top: 24px;
   gap: 16px;
@@ -171,11 +174,6 @@
 
 .review h2 {
   font-size: 21px;
-}
-.review > p {
-  font-size: 15px;
-  color: var(--color-muted);
-  line-height: 1.65;
 }
 .selected {
   display: grid;
@@ -208,6 +206,10 @@
 .receipt dd {
   font-weight: 540;
 }
+.transfer .details div:first-child dd {
+  font-size: 21px;
+}
+
 .confirmation button {
   min-height: 48px;
   font-size: 16px;
@@ -216,22 +218,15 @@
   border-bottom: none;
   padding-bottom: 0;
 }
+
 .review .details div:last-child {
-  border-top: 1px solid var(--color-rule);
-  padding-top: 14px;
-  align-items: center;
-  font-weight: 540;
+  font-weight: 600;
 }
-.review .details div:last-child dd {
-  font-size: 23px;
+
+.fields [role="alert"] {
+  margin-top: 8px;
 }
-.dock {
-  display: grid;
-  gap: 8px;
-}
-.selection {
-  display: none;
-}
+
 .section p {
   line-height: 1.7;
 }
@@ -323,7 +318,7 @@
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (max-width: 990px) and (max-height: 500px) {
   .steps {
     font-size: 13px;
     gap: 6px;
@@ -369,32 +364,6 @@
   .section {
     gap: 10px;
   }
-  .selection {
-    display: grid;
-    gap: 2px;
-  }
-  .selection div {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .selection strong {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .selection b {
-    flex: none;
-  }
-  .selection span {
-    font-size: 14px;
-    color: var(--color-muted);
-  }
-  .dock {
-    max-width: 580px;
-    margin: auto;
-    grid-template-columns: minmax(0, 1fr);
-  }
   .main {
     padding-block: 16px calc(var(--bottom-space) + 24px);
   }
@@ -415,27 +384,40 @@
   }
 
   .review {
+    grid-column: auto;
     position: static;
-    background: transparent;
-    padding: 20px 0 0;
+    padding: 16px;
+    gap: 10px;
   }
 
-  .submit {
+  .next {
     --docked: 1;
+    grid-row: auto;
     position: fixed;
     inset: auto 0 0;
     z-index: 2;
-    background: var(--color-light);
-    border-top: 1px solid var(--color-field);
-    padding: 10px var(--gutter) calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-rule);
+    padding: 8px max(var(--gutter), env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
+      max(var(--gutter), env(safe-area-inset-left));
+  }
+
+  .next > * {
+    width: 100%;
+    max-width: 580px;
+    margin-inline: auto;
+  }
+
+  .next .details, .next .selected strong {
+    display: none;
+  }
+
+  .next .selected span {
+    font-size: 14px;
   }
 
   .submit button {
     min-height: 48px;
     font-size: 16px;
-    display: block;
-    max-width: 580px;
-    margin-inline: auto;
   }
 
   .confirmation {
@@ -449,21 +431,12 @@
   }
 }
 
-@media (min-width: 540px) and (max-width: 800px) {
-  .dock:not(:has(p)) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-}
-@media (max-height: 500px) and (max-width: 800px) {
-  .selection div,
-  .dock:has(p) .selection {
+@media (max-height: 500px) and (max-width: 990px) {
+  .next .selected {
     display: none;
   }
-  .submit {
-    padding-block: 6px calc(6px + env(safe-area-inset-bottom));
-  }
 }
+
 @media (max-width: 350px) {
   .times {
     grid-template-columns: repeat(3, 1fr);
@@ -495,6 +468,12 @@
   border-block: 1px solid var(--color-field);
   padding-block: 24px;
 }
+.cancelActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .receipt dt {
   color: var(--color-muted);
 }

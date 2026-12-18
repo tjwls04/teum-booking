@@ -13,22 +13,42 @@ export function ServiceRequestId({ initial }: { initial: string }) {
 }
 
 export function SettingsForm({
-  action, submitLabel, children, wide,
+  action, submitLabel, children, wide, saved, errorDetail,
 }: {
   action: SettingsAction;
   submitLabel: string;
   children: ReactNode;
+  saved?: boolean;
+  errorDetail?: ReactNode;
   /** 두 열 배치가 필요한 화면은 기본 폭 제한을 푼다. */
   wide?: boolean;
 }) {
   const [state, submit, pending] = useActionState(action, initialState);
+  // 저장 성공으로 폼의 revision 키가 바뀔 때만 새 성공 안내를 받는다.
+  const [showSaved, setShowSaved] = useState(saved);
+  function clearSavedFlag() {
+    if (!showSaved) return;
+    setShowSaved(false);
+    // 새 제출이 실패해도 새로고침으로 이전 저장 안내가 돌아오지 않게 한다.
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("saved")) return;
+    url.searchParams.delete("saved");
+    window.history.replaceState(null, "", url);
+  }
   return (
     <form action={submit} className={styles.form} data-wide={wide || undefined} aria-busy={pending}
-      onReset={(event) => event.preventDefault()}>
+      data-shop-conflict={state.shopConflict || undefined}
+      onInvalid={clearSavedFlag} onSubmit={clearSavedFlag} onReset={(event) => event.preventDefault()}>
+      {showSaved && !pending && !state.error && <p className="auth-notice" role="status">저장했어요.</p>}
       {children}
-      {state.error && <p className="auth-error" role="alert">{state.error}</p>}
+      {state.error && !pending && (
+        <div role="alert">
+          <p className="auth-error">{state.error}</p>
+          {!state.shopConflict && errorDetail}
+        </div>
+      )}
       <div>
-        <button className="auth-button" type="submit" disabled={pending}>
+        <button className="auth-button" type="submit" disabled={pending || state.shopConflict}>
           {pending ? "저장 중…" : submitLabel}
         </button>
       </div>

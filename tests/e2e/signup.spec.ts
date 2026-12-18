@@ -56,13 +56,17 @@ test("E2E-14 · 사업자 가입·메일 인증·첫 샵 등록 (AUTH-01·AUTH-0
     await page.getByLabel("비밀번호").fill(password);
     await page.getByRole("button", { name: "로그인" }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/dashboard/shop");
+    await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole("heading", { level: 1, name: "샵 등록" })).toBeVisible();
     await page.getByLabel("샵 이름").fill(`E2E 가입 샵 ${tag}`);
-    await page.getByLabel("공개 주소").fill(slug);
+    await page.getByLabel("예약 링크 주소").fill(slug);
     await page.getByRole("button", { name: "샵 등록하기" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "저장했어요." })).toBeVisible();
+    await page.getByRole("link", { name: "샵 정보" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "샵 정보" })).toBeVisible();
-    await expect(page.getByLabel("공개 주소")).toHaveValue(slug);
-    await expect(page.getByRole("link", { name: "공개 예약 링크 열기" })).toHaveAttribute("href", `/book/${slug}`);
+    await expect(page.getByLabel("예약 링크 주소")).toHaveValue(slug);
+    await expect(page.getByRole("link", { name: "예약 링크 열기" })).toHaveAttribute("href", `/book/${slug}`);
   } finally {
     await deleteMailTo(email);
   }

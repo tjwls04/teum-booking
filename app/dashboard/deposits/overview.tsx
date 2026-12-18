@@ -43,31 +43,17 @@ export async function DepositOverview({ supabase, shop }: Awaited<ReturnType<typ
   return (
     <section aria-labelledby="deposit-title" className={styles.depositSection} data-urgent={reported > 0 || undefined}>
       <div className={styles.bar}>
-        <h2 id="deposit-title">입금 확인 대기{counts && <em>{reported}건</em>}</h2>
+        <h2 id="deposit-title">확인할 입금{counts && <em>{reported}건</em>}</h2>
         <Link prefetch={false} href={reportedHref} className="text-link"
-          aria-label={counts ? `이체 신고 입금 확인 대기 ${reported}건 전체 보기` : "이체 신고 전체 보기"}>
+          aria-label="확인할 입금 모두 보기">
           전체 보기 <Chevron />
         </Link>
       </div>
-      {error || !counts ? <p className="auth-error" role="alert">예약금 상태를 불러오지 못했어요.</p> : (
-        <>
-          {reported > 0 ? (
-            <div className={styles.requests}>
-              <ul>{items.slice(0, shownRequests).map((item) => <Request key={item.id} item={item} />)}</ul>
-              {reported > shownRequests && <p className={styles.moreRequests}>나머지 {reported - shownRequests}건은 전체 보기에서 확인하세요.</p>}
-              <p className={styles.notice}>이체 신고 건은 은행 입금 내역을 확인해 주세요.</p>
-            </div>
-          ) : <p className={styles.depositEmpty}>입금 확인을 기다리는 이체 신고가 없어요.</p>}
-          <dl className={styles.stats}>
-            <div><dt>입금 대기</dt><dd>{counts.waiting ?? 0}건</dd></div>
-            <div><dt>입금 확인 완료</dt><dd>{counts.verified ?? 0}건</dd></div>
-            <div><dt>금전 후속 확인</dt><dd>{counts.review ?? 0}건</dd></div>
-          </dl>
-          <Link prefetch={false} href={reported > 0 ? reportedHref : "/dashboard/deposits"} className={`text-link ${styles.manage}`}>
-            예약금 관리 열기
-          </Link>
-        </>
-      )}
+      {error || !counts ? <p className="auth-error" role="alert">입금 내역을 불러오지 못했어요.</p> : reported > 0 ? (
+        <ul className={styles.requests}>
+          {items.slice(0, shownRequests).map((item) => <Request key={item.id} item={item} />)}
+        </ul>
+      ) : <p className={styles.depositEmpty}>확인할 입금이 없어요.</p>}
     </section>
   );
 }

@@ -29,8 +29,9 @@
   :root {
     --tap: 44px;
     --gutter: clamp(16px, 5vw, 24px);
+    --safe-area-inline: max(env(safe-area-inset-left), env(safe-area-inset-right));
     --bottom-space: env(safe-area-inset-bottom, 0px);
-    scroll-padding-block: 12px calc(var(--bottom-space) + 16px);
+    scroll-padding-block: 12px calc(var(--bottom-space) + var(--keyboard-space, 0px) + 16px);
   }
 
   body {
@@ -95,16 +96,17 @@
 
 @layer components {
   .shell {
-    width: min(89%, 1320px);
+    width: min(89%, 1320px, 100% - 2 * var(--safe-area-inline));
     margin-inline: auto;
   }
 
   .booking-shell {
-    width: min(90%, 1096px);
+    width: min(90%, 1096px, 100% - 2 * var(--safe-area-inline));
     margin-inline: auto;
   }
 
   .customer-header {
+    padding-top: env(safe-area-inset-top);
     border-bottom: 1px solid var(--color-rule);
     font-size: 14px;
     color: var(--color-muted);
@@ -434,7 +436,7 @@
 
   @media (max-width: 800px) {
     .booking-shell {
-      width: min(580px, 100% - 2 * var(--gutter));
+      width: min(580px, 100% - 2 * max(var(--gutter), var(--safe-area-inline)));
     }
 
     .customer-header > div {
@@ -442,7 +444,7 @@
     }
 
     .shell {
-      width: calc(100% - 2 * var(--gutter));
+      width: calc(100% - 2 * max(var(--gutter), var(--safe-area-inline)));
     }
 
     .site-header .shell {
@@ -562,6 +564,17 @@
     background: var(--color-light);
     color: var(--color-pine);
     font-size: 16px;
+  }
+
+  select.auth-input {
+    appearance: none;
+    padding-inline-end: 36px;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--color-pine) 50%),
+      linear-gradient(135deg, var(--color-pine) 50%, transparent 50%);
+    background-position: right 19px center, right 14px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
   }
 
   .auth-input::placeholder {

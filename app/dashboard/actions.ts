@@ -11,8 +11,8 @@ const messages: Record<string, string> = {
   r5_service_key: "이미 처리된 시술 등록이에요. 시술 목록을 확인해 주세요.",
   r4_owner: "이 설정을 변경할 권한이 없어요.",
   r4_stale: "다른 화면에서 설정이 변경됐어요. 새로고침한 뒤 다시 입력해 주세요.",
-  r4_slug_taken: "이미 사용 중인 공개 주소예요. 다른 값을 입력해 주세요.",
-  r4_shop_input: "샵 이름과 공개 주소를 확인해 주세요.",
+  r4_slug_taken: "이미 사용 중인 예약 링크 주소예요. 다른 값을 입력해 주세요.",
+  r4_shop_input: "샵 이름과 예약 링크 주소를 확인해 주세요.",
   r4_service_input: "시술 시간과 가격, 예약금 및 공개 상태를 확인해 주세요.",
   r4_hours_input: "시작과 종료를 15분 단위로 입력해 주세요. 종료는 시작보다 늦어야 해요.",
   r4_hours_overlap: "같은 요일의 영업시간 또는 휴식시간이 겹쳐요.",
@@ -70,8 +70,14 @@ export async function saveShop(_state: SettingsState, form: FormData): Promise<S
   const { error } = await supabase.rpc("r4_save_shop", {
     p_shop_id: shop || null, p_revision: shop ? revision : null, p_name: name, p_slug: slug,
   });
+  if (shop && error?.message === "r4_stale") {
+    return {
+      shopConflict: true,
+      error: "다른 화면에서 샵 설정이 변경됐어요. 입력한 내용을 복사한 뒤 새로고침해 최신 샵 정보와 예약 링크를 확인해 주세요.",
+    };
+  }
   if (error) return failure(error);
-  saveComplete("/dashboard?saved=1");
+  saveComplete(shop ? "/dashboard/shop?saved=1" : "/dashboard?saved=1");
 }
 
 export async function saveService(_state: SettingsState, form: FormData): Promise<SettingsState> {

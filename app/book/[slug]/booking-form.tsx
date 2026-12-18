@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { bookingRequest } from "../../../lib/booking/client";
 import { type BookingRequest, bookingTerms, type Catalog, consentVersion, seoulClock, validToken, won } from "../../../lib/booking/types";
 import { measureBottomBar } from "../../bottom-bar";
@@ -37,7 +37,24 @@ export function BookingForm({ slug }: { slug: string }) {
   const [review, setReview] = useState(false);
   const [invalid, setInvalid] = useState<"name" | "phone">();
   const heading = useRef<HTMLHeadingElement>(null);
+  const timeHeading = useRef<HTMLHeadingElement>(null);
+  const retryTimes = useRef<HTMLButtonElement>(null);
+  // 늦게 도착한 조건으로 조회가 다시 시작되면 초점이 있는 버튼이 먼저 사라진다.
+  const bindRetryTimes = useCallback((button: HTMLButtonElement | null) => {
+    if (!button && retryTimes.current && document.activeElement === retryTimes.current) {
+      (timeHeading.current ?? heading.current)?.focus();
+    }
+    retryTimes.current = button;
+  }, []);
+  const retryCatalog = useRef<HTMLButtonElement>(null);
+  const requestError = useRef<HTMLParagraphElement>(null);
   const submitting = useRef(false);
+
+  useEffect(() => {
+    if (!message) return;
+    requestError.current?.focus({ preventScroll: true });
+    requestError.current?.scrollIntoView({ block: "center" });
+  }, [message]);
   // 시술 변경과 단계 이동으로 달력이 다시 열려도 보조 조회 속도를 유지한다.
   const nextPreview = useRef(0);
 
@@ -71,6 +88,10 @@ export function BookingForm({ slug }: { slug: string }) {
     bookingRequest<Catalog>("catalog", catalogRequest).then((result) => {
       if (!current) return;
       if (result.ok) {
+        if (document.activeElement === retryCatalog.current) {
+          const next = result.data.services.length ? timeHeading.current : null;
+          (next ?? heading.current)?.focus();
+        }
         setCatalog(result.data);
         setCatalogError("");
         setDay((value) => value >= result.data.today && value <= result.data.lastDay ? value : result.data.today);
@@ -165,11 +186,37 @@ export function BookingForm({ slug }: { slug: string }) {
   }
 
   const validTimes = times?.key === slotKey ? times : undefined;
+  useEffect(() => {
+    // 직접 재시도한 동안에만 초점을 돌린다. 다른 곳으로 이동했다면 따라가지 않는다.
+    if (document.activeElement !== timeHeading.current) return;
+    if (catalogError) retryCatalog.current?.focus();
+    else if (validTimes?.error) retryTimes.current?.focus();
+  }, [catalogError, validTimes]);
   const selected = !!validTimes?.value.includes(start);
-  const visit = day ? `${dateLabel(day)} · ${selected ? seoulClock(start) : "시간을 선택해 주세요"}` : "";
+  const visit = day ? dateLabel(day) : "";
   const error = invalid === "phone"
     ? "휴대전화 번호를 확인해 주세요. 010 등으로 시작하는 10~11자리 숫자를 입력해 주세요."
-    : invalid === "name" ? "이름을 확인해 주세요. 공백만 입력할 수 없어요." : message;
+    : "이름을 확인해 주세요. 공백만 입력할 수 없어요.";
+  const requestNotice = message && <p ref={requestError} tabIndex={-1} className="auth-error" role="alert">{message}</p>;
+
+  const summary = service && (
+    <>
+      <div className={styles.selected} aria-live={review ? undefined : "polite"}>
+        <strong>{service.name}</strong>
+        <span>{visit}{visit && " · "}{selected ? seoulClock(start) : "시간을 선택해 주세요"}</span>
+        {review && (
+          <div className="grid text-sm text-muted">
+            <span>시술 시간 {service.duration}분</span>
+            {service.buffer > 0 && <span>시술 후 샵 준비 시간 {service.buffer}분</span>}
+          </div>
+        )}
+      </div>
+      <dl className={styles.details}>
+        <div><dt>총 시술 금액</dt><dd>{won(service.price)}</dd></div>
+        <div><dt>{service.deposit > 0 ? "입금할 예약금" : "예약금"}</dt><dd>{service.deposit ? won(service.deposit) : "없음"}</dd></div>
+      </dl>
+    </>
+  );
 
   function changeStep(next: boolean) {
     setReview(next);
@@ -185,9 +232,9 @@ export function BookingForm({ slug }: { slug: string }) {
           <h1 ref={heading} tabIndex={-1} className="section-title">{catalog?.name ?? "고객 예약"}</h1>
           {service && !pending && (
             <ol className={styles.steps} aria-label="예약 단계">
-              <li aria-current={!review ? "step" : undefined}>01　시술·일정</li>
+              <li aria-current={!review ? "step" : undefined}>1. 시술·일정</li>
               <li aria-hidden="true">›</li>
-              <li aria-current={review ? "step" : undefined}>02　정보·확인</li>
+              <li aria-current={review ? "step" : undefined}>2. 예약 확인</li>
             </ol>
           )}
         </header>
@@ -195,7 +242,7 @@ export function BookingForm({ slug }: { slug: string }) {
           <section className={styles.section} aria-busy={busy}>
             <h2 className="font-bold text-pine">이전 예약 요청 확인</h2>
             <p className="text-muted">선택한 시간은 {seoulClock(pending.booking.start)}입니다. 같은 요청으로 예약 결과를 확인합니다.</p>
-            {message && <p className="auth-error" role="alert">{message}</p>}
+            {requestNotice}
             <button className="auth-button" type="button" disabled={busy} onClick={() => void transmit(pending)}>
               {busy ? "확인 중…" : "같은 요청 다시 확인"}
             </button>
@@ -205,17 +252,24 @@ export function BookingForm({ slug }: { slug: string }) {
             {catalogError && (
               <div>
                 <p className="auth-error" role="alert">{catalogError}</p>
-                <button type="button" className="text-link" onClick={() => refreshCatalog({ slug })}>샵 정보 다시 불러오기</button>
+                <button ref={retryCatalog} type="button" className="text-link" onClick={() => refreshCatalog({ slug })}>샵 정보 다시 불러오기</button>
               </div>
             )}
             {!catalog && !catalogError && <p role="status">샵 정보를 불러오는 중이에요.</p>}
             {catalog && !catalog.services.length && <p>현재 예약할 수 있는 시술이 없어요.</p>}
             {catalog && service && (
               <form onSubmit={submit} className={styles.layout}>
+                {review && (
+                  <section className={styles.review} aria-label="예약 내용">
+                    <div className={styles.row}>
+                      <h2>예약 내용</h2>
+                      <button className="text-link" type="button" onClick={() => changeStep(false)}>시술·일정 변경</button>
+                    </div>
+                    {summary}
+                  </section>
+                )}
                 <div className={styles.content}>
-                  {review && <button className="text-link justify-self-start" type="button" onClick={() => changeStep(false)}>
-                    <span aria-hidden="true">←</span> 시술·일정 변경
-                  </button>}
+                  {requestNotice}
                   {(!review || !start) && (
                     <>
                       <section aria-label="시술 선택">
@@ -232,7 +286,7 @@ export function BookingForm({ slug }: { slug: string }) {
                             }}>
                             <span>
                               {item.name}
-                              <small>시술 {item.duration}분 · 준비 {item.buffer}분</small>
+                              <small>시술 {item.duration}분{item.buffer > 0 && ` · 준비 ${item.buffer}분`}</small>
                             </span>
                             <b>{won(item.price)}</b>
                           </button>
@@ -250,12 +304,13 @@ export function BookingForm({ slug }: { slug: string }) {
                           setTimes(undefined);
                         }} />
                       <section aria-label="방문 시간" className={styles.section}>
-                        <div className={styles.row}><h2>방문 시간</h2><small>서울 시간 기준</small></div>
+                        <div className={styles.row}><h2 ref={timeHeading} tabIndex={-1}>방문 시간</h2><small>서울 시간 기준</small></div>
                         {!validTimes && <p role="status">가능한 시간을 불러오는 중이에요.</p>}
                         {validTimes?.error && (
                           <div>
                             {validTimes.error !== message && <p className="auth-error" role="alert">{validTimes.error}</p>}
-                            <button type="button" className="text-link" onClick={() => {
+                            <button ref={bindRetryTimes} type="button" className="text-link" onClick={() => {
+                              timeHeading.current?.focus();
                               setStart("");
                               refreshCatalog({ slug });
                               refreshSlots((value) => value + 1);
@@ -292,32 +347,37 @@ export function BookingForm({ slug }: { slug: string }) {
                       <fieldset className={styles.section}>
                         <legend>예약자 정보</legend>
                         <div className={styles.fields}>
-                          <label>이름<input className="auth-input" name="name" autoComplete="name" maxLength={60}
-                            aria-invalid={invalid === "name"} aria-describedby={invalid === "name" ? "booking-error" : undefined}
+                          <div><label>이름<input className="auth-input" name="name" autoComplete="name" maxLength={60}
+                            aria-invalid={invalid === "name"} aria-describedby={invalid === "name" ? "name-error" : undefined}
                             value={customerName} onChange={(event) => {
                               setCustomerName(event.currentTarget.value);
                               if (invalid === "name") setInvalid(undefined);
-                            }} required /></label>
-                          <label>휴대전화 번호<input className="auth-input" name="phone" type="tel" autoComplete="tel-national"
+                            }} required />
+                            </label>
+                            {invalid === "name" && <p id="name-error" className="auth-error" role="alert">{error}</p>}
+                          </div>
+                          <div><label>휴대전화 번호<input className="auth-input" name="phone" type="tel" autoComplete="tel-national"
                             placeholder="010-0000-0000" maxLength={20}
-                            aria-invalid={invalid === "phone"} aria-describedby={invalid === "phone" ? "booking-error" : undefined}
+                            aria-invalid={invalid === "phone"} aria-describedby={invalid === "phone" ? "phone-error" : undefined}
                             value={customerPhone} onChange={(event) => {
                               setCustomerPhone(event.currentTarget.value);
                               if (invalid === "phone") setInvalid(undefined);
-                            }} required /></label>
+                            }} required />
+                            </label>
+                            {invalid === "phone" && <p id="phone-error" className="auth-error" role="alert">{error}</p>}
+                          </div>
                         </div>
                       </fieldset>
                       <fieldset className={styles.section}>
                         <legend>예약 조건</legend>
-                        <p>시술 {service.duration}분 · 준비 {service.buffer}분</p>
-                        <p>총 {won(service.price)} · 예약금 {won(service.deposit)}</p>
                         {service.deposit > 0 && (
                           <>
-                            <h3>예약금 이체와 확정</h3>
-                            <p>예약금 이체 후 잔액은 {won(service.price - service.deposit)}입니다. 예약 신청 후 최대 {catalog.reportMinutes}분 이내이며 방문 시작 전에 이체 사실을 알려야 해요. 사업자가 입금을 확인하면 예약이 확정됩니다.</p>
+                            <h3>예약금 안내</h3>
+                            <p>신청 후 계좌를 안내해 드려요. 신청 후 {catalog.reportMinutes}분 안에, 늦어도 예약 시작 전까지 입금하고 알려 주세요. 샵에서 입금을 확인하면 예약이 확정돼요.</p>
                             <p className="whitespace-pre-wrap text-muted">{catalog.depositPolicy}</p>
                           </>
                         )}
+                        {service.deposit === 0 && <p>예약금 없이 바로 확정돼요.</p>}
                         <h3>취소 안내</h3>
                         <p className="text-muted">
                           {service.deposit > 0 && "입금 대기 중에는 예약 시작 전까지 직접 취소할 수 있어요. "}
@@ -327,54 +387,34 @@ export function BookingForm({ slug }: { slug: string }) {
                         </p>
                         {catalog.cancellationPolicy && <p className="whitespace-pre-wrap text-muted">{catalog.cancellationPolicy}</p>}
                       </fieldset>
-                    </>
-                  )}
-                </div>
-                <aside className={styles.review} aria-label="예약 내용">
-                  <h2>예약 내용</h2>
-                  <div className={styles.selected} aria-live="polite">
-                    <strong>{service.name}</strong>
-                    <span>{visit}</span>
-                  </div>
-                  <dl className={styles.details}>
-                    <div><dt>시술 금액</dt><dd>{won(service.price)}</dd></div>
-                    <div><dt>예약금</dt><dd>{service.deposit ? won(service.deposit) : "없음"}</dd></div>
-                    <div><dt>{service.deposit ? "이체 후 잔액" : "현장 결제액"}</dt><dd>{won(service.price - service.deposit)}</dd></div>
-                  </dl>
-                  <p>{service.deposit ? "예약금은 시술 금액에 포함돼요. 샵에서 입금을 확인하면 예약이 확정돼요." : "예약금 없이 신청이 완료되면 바로 확정돼요."}</p>
-                  {review && (
-                    <>
                       {termsChanged && <p className="auth-notice" role="status">{accountChanged
-                        ? "예약금 입금 계좌가 바뀌었어요. 위 예약 조건을 확인하고 다시 동의해 주세요. 새 계좌는 예약 신청 후 확인할 수 있어요."
-                        : "예약 조건이 바뀌어 다시 동의가 필요해요. 위 내용을 확인하고 다시 체크해 주세요."}</p>}
+                        ? "예약금 입금 계좌가 바뀌었어요. 예약 조건을 확인한 뒤 다시 동의해 주세요. 새 계좌는 신청 후 안내해 드려요."
+                        : "예약 조건이 바뀌었어요. 위 안내를 확인하고 다시 동의해 주세요."}</p>}
                       <label className={styles.choice}>
                         <input type="checkbox" name="consent" value="yes" required checked={consented}
                           onChange={(event) => setConsent(event.currentTarget.checked ? { terms, accountRevision } : undefined)} />
                         <span>예약 조건을 확인했으며, 예약 처리 및 문의 대응을 위한 이름·휴대전화 번호 수집과 이용에 동의합니다. (필수)</span>
                       </label>
-                    </>
-                  )}
-                  <div className={styles.submit} ref={measureBottomBar}>
-                    <div className={styles.dock}>
-                      <div className={styles.selection} aria-hidden="true">
-                        <div><strong>{service.name}</strong><b>{won(service.price)}</b></div>
-                        <span>{visit}</span>
-                      </div>
-                      {error && <p id="booking-error" className="auth-error" role="alert">{error}</p>}
-                      {review ? (
-                        <button key="submit" className="auth-button" type="submit" disabled={!localReady || !selected || !!catalogError}>
+                      <div className={styles.submit}>
+                        <button className="auth-button" type="submit" disabled={!localReady || !selected || !!catalogError}>
                           {service.deposit > 0 ? "예약 신청하기" : "예약하기"}
                         </button>
-                      ) : (
-                        <button key="next" className="auth-button" type="button" disabled={!localReady || !selected || !!catalogError}
-                          onClick={() => changeStep(true)}>예약자 정보 입력 <span aria-hidden="true">　→</span></button>
-                      )}
+                      </div>
+                    </>
+                  )}
+                </div>
+                {!review && (
+                  <aside className={`${styles.review} ${styles.next}`} aria-label="예약 내용" ref={measureBottomBar}>
+                    {summary}
+                    <div className={styles.submit}>
+                      <button className="auth-button" type="button" disabled={!localReady || !selected || !!catalogError}
+                        onClick={() => changeStep(true)}>예약자 정보 입력 <span aria-hidden="true">→</span></button>
                     </div>
-                  </div>
-                </aside>
+                  </aside>
+                )}
               </form>
             )}
-            {message && !(catalog && service) && <p className="auth-error" role="alert">{message}</p>}
+            {!(catalog && service) && requestNotice}
           </>
         )}
       </div>

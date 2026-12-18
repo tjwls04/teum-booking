@@ -134,29 +134,29 @@ test("E2E-07 · 예약금 신고와 사업자 승인 (PAY-02·PAY-03 일부)", a
   expect(await slotsOf(booking.id)).toEqual(slotRun(day, "15:00", 3));
 
   // 고객의 이체 신고는 입금 확인이 아니다. 확정되지 않고 시간은 유지된다.
-  await page.getByRole("button", { name: "이체 사실 알리기" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "사업자 입금 확인 대기" })).toBeVisible();
-  await expect(page.getByText("이체 신고가 접수됐어요.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "이체 사실 알리기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "입금 알리기" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "샵에서 입금 확인 중" })).toBeVisible();
+  await expect(page.getByText("샵에 입금 소식을 전했어요.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "입금 알리기" })).toHaveCount(0);
   expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "reported" });
   expect(await eventTypes(booking.id)).toContain("deposit_reported");
   expect(await slotsOf(booking.id)).toEqual(slotRun(day, "15:00", 3));
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: "사업자 입금 확인 대기" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "샵에서 입금 확인 중" })).toBeVisible();
 
   // 사업자는 신고된 건을 찾아 은행 확인 뒤 명시적으로 승인한다.
   const owner = await open(tenantA.cookies);
   await owner.goto("/dashboard/deposits?tab=reported");
   await owner.getByRole("link", { name: new RegExp(customer.name) }).click();
   await expect(owner).toHaveURL(new RegExp(`/dashboard/deposits/${booking.id}$`));
-  await expect(owner.getByText("이체 신고됨")).toBeVisible();
+  await expect(owner.getByRole("definition").filter({ hasText: "고객이 입금을 알림" })).toBeVisible();
   const approve = owner.locator("details").filter({ has: owner.locator("summary", { hasText: "입금 확인" }) });
   await approve.locator("summary").click();
   await expect(approve.getByLabel("실제 입금액 (원)")).toHaveValue("5000");
   await approve.getByRole("checkbox", { name: /은행 입금 내역을 직접 확인했습니다/ }).check();
   await approve.getByRole("button", { name: "입금 확인 저장" }).click();
   await expect(owner.getByText("저장했어요.")).toBeVisible();
-  await expect(owner.getByText("사업자 입금 확인 · 예약 확정")).toBeVisible();
+  await expect(owner.getByText("입금 확인 · 예약 확정")).toBeVisible();
 
   const approved = await bookingById(booking.id);
   expect(approved).toMatchObject({ status: "confirmed", deposit_status: "verified" });
@@ -400,7 +400,7 @@ test("E2E-25 · 동의한 예약 조건이 바뀌면 입력은 유지하고 동�
     await submitButton(page, tenantA.free).click();
     await expect(alertWith(page, "시술 또는 예약 조건이 변경됐어요.")).toBeVisible();
     await expect(page.getByText("E2E 변경된 취소 안내")).toBeVisible();
-    await expect(page.getByText("예약 조건이 바뀌어 다시 동의가 필요해요.")).toBeVisible();
+    await expect(page.getByText("예약 조건이 바뀌었어요.")).toBeVisible();
     await expect(page.getByLabel("이름", { exact: true })).toHaveValue(customer.name);
     await expect(page.getByLabel("휴대전화 번호", { exact: true })).toHaveValue(customer.phone);
     await expect(consentBox(page)).not.toBeChecked();
@@ -412,7 +412,7 @@ test("E2E-25 · 동의한 예약 조건이 바뀌면 입력은 유지하고 동�
     expect(await page.locator("form").evaluate((form: HTMLFormElement) => form.checkValidity())).toBe(false);
     expect(created).toHaveLength(1);
     await consentBox(page).check();
-    await expect(page.getByText("예약 조건이 바뀌어 다시 동의가 필요해요.")).toHaveCount(0);
+    await expect(page.getByText("예약 조건이 바뀌었어요.")).toHaveCount(0);
     await submitButton(page, tenantA.free).click();
     await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   } finally {
@@ -688,7 +688,7 @@ test("E2E-17 WEB-07 · 마감된 확정 예약은 문의 안내, 잘못된 링�
   const shop = await createTenant(`closed${testInfo.workerIndex}`, 5760);
   const page = await open();
   const { customer, token } = await bookAsCustomer(page, shop, { service: shop.free, day: shop.claimDay(), time: "10:00" });
-  await expect(page.getByRole("status")).toContainText("사업자에게 문의해 주세요.");
+  await expect(page.getByRole("status")).toContainText("샵에 문의해 주세요.");
   await expect(page.getByRole("button", { name: "예약 취소하기" })).toHaveCount(0);
   const origin = new URL(page.url()).origin;
   const cancel = (credential: string, ip = "203.0.113.1") => page.request.post("/api/booking/cancel", {
@@ -734,7 +734,7 @@ test("E2E-23 · 과입금과 수동 환불을 예약금과 구분해 표시 (PAY
   await confirm.getByLabel("처리 사유").fill("먼저 확인한 입금액");
   await confirm.getByRole("checkbox").check();
   await confirm.getByRole("button", { name: "입금 확인 저장" }).click();
-  await expect(detailValue("설정 예약금")).toHaveText("5,000원");
+  await expect(detailValue("예약 당시 예약금")).toHaveText("5,000원");
   await expect(detailValue("실제 입금액")).toHaveText("6,000원 · 차이 기록");
   await expect(detailValue("과입금 차액")).toHaveText("1,000원");
   expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "awaiting_transfer" });
@@ -746,31 +746,31 @@ test("E2E-23 · 과입금과 수동 환불을 예약금과 구분해 표시 (PAY
   const replacement = await seedBooking(tenantA, { service: tenantA.free, day, time: "10:00", name: "대체 예약" });
   await owner.goto(detailPath);
 
-  const receipt = await operation("종료 건 수납 기록");
+  const receipt = await operation("종료된 예약의 입금 기록");
   await receipt.getByLabel("실제 입금액 (원)").fill("6500");
   await receipt.getByLabel("처리 사유").fill("은행 내역 다시 확인");
   await receipt.getByRole("checkbox").check();
-  await receipt.getByRole("button", { name: "종료 건 수납 기록 저장" }).click();
-  await expect(detailValue("설정 예약금")).toHaveText("5,000원");
+  await receipt.getByRole("button", { name: "종료된 예약의 입금 기록 저장" }).click();
+  await expect(detailValue("예약 당시 예약금")).toHaveText("5,000원");
   await expect(detailValue("실제 입금액")).toHaveText("6,500원");
   await expect(detailValue("과입금 차액")).toHaveText("1,500원");
-  await expect(detailValue("금전 후속")).toHaveText("확인 필요");
+  await expect(detailValue("추가 확인")).toHaveText("확인 필요");
 
-  const refund = await operation("수동 환불 기록");
+  const refund = await operation("환불 기록");
   await expect(refund.getByLabel("실제 환불 금액 (원)")).toHaveAttribute("max", "6500");
   await refund.getByLabel("실제 환불 금액 (원)").fill("1500");
   await refund.getByLabel("처리 사유").fill("과입금 차액 환불 완료");
-  await refund.getByRole("checkbox", { name: /앱 밖에서 환불을 완료했고/ }).check();
-  await refund.getByRole("button", { name: "수동 환불 기록 저장" }).click();
+  await refund.getByRole("checkbox", { name: /직접 환불했고/ }).check();
+  await refund.getByRole("button", { name: "환불 기록 저장" }).click();
 
-  await expect(detailValue("금전 후속")).toHaveText("처리 기록됨");
-  await expect(detailValue("설정 예약금")).toHaveText("5,000원");
+  await expect(detailValue("추가 확인")).toHaveText("처리 기록됨");
+  await expect(detailValue("예약 당시 예약금")).toHaveText("5,000원");
   await expect(detailValue("실제 입금액")).toHaveText("6,500원");
   await expect(detailValue("과입금 차액")).toHaveText("1,500원");
   await expect(detailValue("확인액 − 기록한 환불액")).toHaveText("5,000원");
   await expect(history("입금액 차이 기록")).toContainText("6,000원");
-  await expect(history("종료 건 수납 확인")).toContainText("6,500원");
-  await expect(history("수동 환불 기록")).toContainText("1,500원");
+  await expect(history("종료된 예약의 입금 확인")).toContainText("6,500원");
+  await expect(history("환불 기록")).toContainText("1,500원");
   expect(await bookingById(booking.id)).toMatchObject({ status: "cancelled", deposit_status: "verified", money_followup_status: "resolved_recorded" });
   expect(await slotsOf(booking.id)).toEqual([]);
   expect(await slotsOf(replacement)).toEqual(slotRun(day, "10:00", 3));

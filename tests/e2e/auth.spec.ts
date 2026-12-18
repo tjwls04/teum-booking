@@ -19,6 +19,9 @@ test("E2E-01 · 사업자 로그인·로그아웃 (AUTH-01·AUTH-05 일부)", as
   await page.getByLabel("비밀번호").fill(tenantA.password);
   await page.getByRole("button", { name: "로그인" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByText(tenantA.shopName, { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "샵 정보" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/shop$/);
   await expect(page.getByText(tenantA.email)).toBeVisible();
   await expect(page.getByLabel("샵 이름")).toHaveValue(tenantA.shopName);
   await expect(page.getByText(tenantB.shopName)).toHaveCount(0);

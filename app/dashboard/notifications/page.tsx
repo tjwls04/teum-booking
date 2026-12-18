@@ -29,7 +29,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/da
 
   return (
     <>
-      <Heading title="알림" description="예약과 입금 관련 소식을 확인하세요." />
+      <Heading title="알림" />
       <div className={dash.toolbar}>
         <nav className={dash.segment} aria-label="알림 필터">
           <Link prefetch={false} href={base} className={dash.segLink} aria-current={!unread ? "page" : undefined}>전체</Link>
@@ -69,12 +69,12 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/da
       <section className={styles.section} aria-labelledby="push-heading">
         <div>
           <h2 id="push-heading">기기 푸시 알림</h2>
-          <p>휴대폰이나 브라우저에서도 알림을 받을 수 있어요. 푸시를 꺼도 이 목록에는 알림이 계속 쌓여요.</p>
+          <p>기기 알림을 꺼도 이 화면에서 알림을 볼 수 있어요.</p>
         </div>
         {preferences.error || !settings ? <p role="alert" className="auth-error">푸시 설정을 불러오지 못했어요.</p> : (
           <>
             <div className={styles.pushState}>
-              <p>모든 연결 기기에서 푸시 <strong>{settings.enabled ? "켜짐" : "꺼짐"}</strong></p>
+              <p>연결한 모든 기기의 알림 <strong>{settings.enabled ? "켜짐" : "꺼짐"}</strong></p>
               <NotificationControl action={setPushEnabled} label={settings.enabled ? "푸시 끄기" : "푸시 켜기"}>
                 <input type="hidden" name="enabled" value={settings.enabled ? "no" : "yes"} />
               </NotificationControl>

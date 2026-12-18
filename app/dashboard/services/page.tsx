@@ -17,7 +17,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/dashboa
   return (
     <>
       {setup && <SetupHint progress={setupProgress(setup)} state={setup} page="services" />}
-      <Heading title="시술" description="가격과 시간을 정하고 공개 상태를 관리하세요." saved={saved === "1"}
+      <Heading title="시술" saved={saved === "1"}
         actions={<Link href="/dashboard/services/new" className={`auth-button ${styles.btnLink}`}>시술 등록</Link>} />
       {error && <ReadError />}
       {!error && !data?.length && (

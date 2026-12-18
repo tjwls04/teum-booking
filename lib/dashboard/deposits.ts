@@ -3,26 +3,26 @@ import type { BookingStatus } from "./schedule";
 export const depositLabels = {
   not_required: "없음",
   awaiting_transfer: "입금 대기",
-  reported: "이체 신고됨",
+  reported: "고객이 입금을 알림",
   verified: "확인됨",
 } as const;
 
 export const depositTabs = {
   waiting: "입금 대기",
-  reported: "이체 신고",
+  reported: "확인할 입금",
   verified: "입금 확인 완료",
-  review: "금전 후속 확인",
-  resolved: "후속 처리 기록",
+  review: "추가 확인",
+  resolved: "추가 확인 완료",
 } as const;
 
 export const moneyEventLabels: Record<string, string> = {
-  deposit_verified: "사업자 입금 확인 · 예약 확정",
-  deposit_verified_after_close: "종료 건 수납 확인",
+  deposit_verified: "입금 확인 · 예약 확정",
+  deposit_verified_after_close: "종료된 예약의 입금 확인",
   deposit_discrepancy: "입금액 차이 기록",
-  manual_refund_recorded: "수동 환불 기록",
+  manual_refund_recorded: "환불 기록",
   no_refund_recorded: "환불 없이 처리한 기록",
-  deposit_reported: "고객 이체 신고",
-  deposit_reported_late: "예약 종료 후 고객 이체 신고",
+  deposit_reported: "고객이 입금을 알림",
+  deposit_reported_late: "예약 종료 후 고객이 입금을 알림",
   expired: "예약 만료",
   cancelled: "예약 취소",
 };

@@ -19,7 +19,7 @@ export default async function ManualPage({ searchParams }: PageProps<"/dashboard
   return (
     <>
       <BackLink href={`/dashboard/schedule?date=${day}`}>일정으로 돌아가기</BackLink>
-      <Heading title="수동 예약 등록" description="카카오톡이나 전화로 받은 예약을 등록하세요. 예약금이 있는 시술은 입금 대기로 저장돼요." />
+      <Heading title="예약 추가" description="카카오톡이나 전화로 받은 예약을 추가할 수 있어요." />
       {error ? <ReadError /> : services.length === 0 ? (
         <div className={styles.emptyPanel}>
           <p>등록 가능한 시술이 없어요. 시술을 먼저 등록해 주세요.</p>
@@ -34,10 +34,10 @@ export default async function ManualPage({ searchParams }: PageProps<"/dashboard
             <legend>시술과 일시</legend>
             <ManualServiceField services={services} />
             <Field label="예약 시작 (서울 시간)" name="start" type="datetime-local" step={900} initial={`${day}T09:00`} required
-              hint="15분 단위로 입력해 주세요. 영업시간·휴식 밖이거나 이미 점유된 시간이면 등록되지 않아요." />
+              hint="15분 단위로 입력해 주세요. 영업시간 중 비어 있는 시간을 골라 주세요." />
           </fieldset>
           <fieldset className={styles.group}>
-            <legend>고객과 접수 경로</legend>
+            <legend>고객 정보</legend>
             <div className={styles.fields}>
               <Field label="고객 이름" name="name" maxLength={60} required />
               <Field label="휴대전화 번호" name="phone" type="tel" maxLength={20} autoComplete="off" required />

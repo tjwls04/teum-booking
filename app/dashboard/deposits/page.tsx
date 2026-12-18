@@ -18,7 +18,7 @@ export default async function DepositPage({ searchParams }: PageProps<"/dashboar
 
   return (
     <>
-      <Heading title="예약금 관리" description="은행에서 직접 확인한 입금과 수동 처리 결과를 기록하세요." />
+      <Heading title="예약금 관리" description="은행에서 확인한 입금·환불 내역을 기록하세요." />
       {error || !model ? <ReadError /> : (
         <>
           <nav className={styles.tabs} aria-label="예약금 분류">
@@ -30,9 +30,9 @@ export default async function DepositPage({ searchParams }: PageProps<"/dashboar
             ))}
           </nav>
           {tab === "reported" && model.items.length > 0 && (
-            <p className={styles.listNotice}>이체 신고만으로 예약이 확정되지 않아요. 은행 입금 내역과 실제 입금액을 확인한 뒤 기록해 주세요.</p>
+            <p className={styles.listNotice}>고객이 입금을 알린 예약이에요. 은행에서 실제 입금액을 확인해 주세요.</p>
           )}
-          {!model.items.length ? <p className={styles.empty}>이 분류에 해당하는 예약이 없어요.</p> : (
+          {!model.items.length ? <p className={styles.empty}>해당하는 예약이 없어요.</p> : (
             <ul className={styles.agenda}>
               {model.items.slice(0, 40).map((item) => {
                 const delayed = item.status === "pending_deposit" && item.deposit_status === "reported" && item.deposit_due_at
@@ -50,7 +50,7 @@ export default async function DepositPage({ searchParams }: PageProps<"/dashboar
                         </small>
                         {delayed && <small className={`${styles.rowMeta} ${styles.delayed}`}>입금 확인 지연</small>}
                         {item.status === "pending_deposit" && item.deposit_due_at && (
-                          <small className={styles.rowMeta}>신고 기한 {seoulDateTime(item.deposit_due_at)}</small>
+                          <small className={styles.rowMeta}>입금 알림 기한 {seoulDateTime(item.deposit_due_at)}</small>
                         )}
                       </span>
                       <strong className={styles.rowAmount}>{won(item.deposit_krw)}</strong>

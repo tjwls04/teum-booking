@@ -104,7 +104,7 @@
 
 .dialog {
   width: min(460px, 100% - 32px);
-  max-height: 90dvh;
+  max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px));
   margin: auto;
   border-radius: var(--radius-control);
   padding: 16px 20px 24px;
@@ -267,17 +267,14 @@
   letter-spacing: -0.05em;
 }
 
-.headingSection :is(h1, h2) {
-  font-size: 28px;
-}
-
 /* 홈: 일정과 예약금 */
 .overview {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(310px, 34%);
+  grid-template-columns: minmax(280px, 34%) minmax(0, 1fr);
   align-items: start;
   gap: 5%;
 }
+
 
 .bar {
   display: flex;
@@ -498,11 +495,6 @@
 }
 
 .requests {
-  background: #e0e9df;
-  padding-inline: 20px;
-}
-
-.requests ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -513,9 +505,9 @@
   grid-template-columns: minmax(0, 1fr) auto 16px;
   align-items: center;
   gap: 10px;
-  min-height: 84px;
-  border-bottom: 1px solid #b8c9bb;
-  padding-block: 16px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--color-rule);
+  padding-block: 8px;
   color: inherit;
 }
 
@@ -541,20 +533,6 @@
   color: var(--color-muted);
 }
 
-.moreRequests {
-  padding-top: 12px;
-  color: #30493c;
-  font-size: 14px;
-}
-
-.notice {
-  padding-block: 16px 20px;
-  color: #30493c;
-  font-size: 15px;
-  line-height: 1.65;
-  text-wrap: pretty;
-}
-
 .listNotice {
   margin-bottom: 16px;
   background: #e0e9df;
@@ -565,33 +543,8 @@
 }
 
 .depositEmpty {
-  background: #e0e9df;
-  padding: 20px;
-  color: #30493c;
-}
-
-.stats {
-  margin: 18px 2px 8px;
-  font-size: 15px;
-}
-
-.stats > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding-block: 8px;
-}
-
-.stats dt {
+  padding-block: 12px;
   color: var(--color-muted);
-}
-
-.stats dd {
-  font-weight: 500;
-}
-
-.manage {
-  margin-left: 2px;
 }
 
 @media (hover: hover) {
@@ -752,25 +705,17 @@
   font-size: 14px;
 }
 
-.shopInfo {
-  margin-top: 56px;
-  border-top: 1px solid var(--color-pine);
-  padding-top: 32px;
-}
-
 .shopInfoBody {
   display: grid;
-  gap: 32px;
-}
-
-.shopInfo .shopInfoBody {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
   gap: 48px;
 }
 
-.shopInfoBody > form {
-  max-width: 760px;
+/* 다른 탭에서 바뀐 이름과 링크는 새로고침 전까지 사용하지 않는다. */
+.main:has([data-shop-conflict]) .account,
+.shopInfoBody:has([data-shop-conflict]) .linkBox {
+  display: none;
 }
 
 .linkPanel {
@@ -1162,10 +1107,6 @@
     gap: 10px;
   }
 
-  .requests {
-    padding-inline: 16px;
-  }
-
   .policyGrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1212,11 +1153,11 @@
     --docked: 1;
     inset: auto 0 0;
     width: 100%;
-    padding: 0 0 env(safe-area-inset-bottom);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     overflow: visible;
   }
 
-  .sidebar > a, .sidebar > .logout, .settings {
+  .sidebar[data-keyboard-open], .sidebar > a, .sidebar > .logout, .settings {
     display: none;
   }
 
@@ -1248,7 +1189,9 @@
   }
 
   .main {
-    padding-bottom: calc(var(--bottom-space) + 32px);
+    padding-top: env(safe-area-inset-top);
+    padding-inline: max(var(--pad), env(safe-area-inset-left), env(safe-area-inset-right));
+    padding-bottom: calc(var(--bottom-space) + var(--keyboard-space, 0px) + 32px);
   }
 
   .identity {
@@ -1269,7 +1212,7 @@
     flex: none;
   }
 
-  .detailGrid, .shopInfo .shopInfoBody {
+  .detailGrid, .shopInfoBody {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
   }
@@ -1315,10 +1258,6 @@
     font-size: clamp(23px, 6vw, 30px);
   }
 
-  .headingSection :is(h1, h2) {
-    font-size: 22px;
-  }
-
   .dayName {
     margin-left: 0;
   }
@@ -1339,38 +1278,17 @@
     align-items: stretch;
   }
 
-  .depositSection {
-    order: -1;
-  }
-
   .depositSection[data-urgent] {
-    margin-bottom: -8px;
-    background: #dce8de;
-    padding: 4px 14px 0;
+    border-inline-start: 3px solid var(--color-sage);
+    padding-inline-start: 12px;
   }
 
-  .depositSection[data-urgent] .bar {
-    border: none;
-    padding: 0;
+  .overview .bar {
+    padding-bottom: 0;
   }
 
-  .depositSection[data-urgent] h2 {
-    font-size: 18px;
-  }
-
-  .depositSection[data-urgent] :is(.requests ul, .requests > p:not(.notice), .stats, .manage) {
-    display: none;
-  }
-
-  .depositSection[data-urgent] .requests {
-    background: none;
-    padding: 0;
-  }
-
-  .depositSection[data-urgent] .notice {
-    padding: 0 0 14px;
-    font-size: 13px;
-    line-height: 1.5;
+  .overview .bar h2 {
+    font-size: 19px;
   }
 
   .week {
@@ -1428,9 +1346,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .shopInfo {
-    margin-top: 40px;
-  }
 }
 
 @media (max-width: 560px) {

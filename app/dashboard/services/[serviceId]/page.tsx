@@ -52,7 +52,7 @@ export default async function ServicePage({ params }: PageProps<"/dashboard/serv
         <SelectField label="공개 상태" name="state"
           initial={service?.is_public ? "public" : service?.is_active === false ? "inactive" : "private"}
           options={[["private", "비공개"], ["public", "공개"], ["inactive", "비활성"]]} />
-        <p className="text-sm text-muted">공개로 저장해야 고객 예약 화면에 보여요. 비공개 시술은 사업자만 수동 예약에 쓸 수 있어요.</p>
+        <p className="text-sm text-muted">공개 시술은 고객이 직접 예약할 수 있어요. 비공개 시술은 직접 예약을 추가할 때 쓸 수 있어요.</p>
       </SettingsForm>
     </>
   );

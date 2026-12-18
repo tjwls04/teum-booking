@@ -45,12 +45,12 @@ test("E2E-13 · 모바일 화면의 예약 → 이체 신고 → 사업자 승�
   const booking = await bookingOf(tenantA, customer.name);
   expect(booking).toMatchObject({ status: "pending_deposit", deposit_status: "awaiting_transfer" });
 
-  const report = page.getByRole("button", { name: "이체 사실 알리기" });
+  const report = page.getByRole("button", { name: "입금 알리기" });
   await expectTappable(report);
   await report.tap();
-  await expect(page.getByRole("heading", { level: 1, name: "사업자 입금 확인 대기" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "샵에서 입금 확인 중" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: "사업자 입금 확인 대기" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "샵에서 입금 확인 중" })).toBeVisible();
   await expectMobileLayout(page);
   expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "reported" });
 
@@ -89,13 +89,13 @@ test("E2E-18 WEB-07 · 입금 신고 후 취소 응답 유실과 링크 재확�
   await pickSlot(page, { service: tenantA.paid, day: tenantA.claimDay(), time: "14:00" });
   await fillCustomer(page, customer);
   await submitButton(page, tenantA.paid).tap();
-  await page.getByRole("button", { name: "이체 사실 알리기" }).tap();
-  await expect(page.getByRole("heading", { level: 1, name: "사업자 입금 확인 대기" })).toBeVisible();
+  await page.getByRole("button", { name: "입금 알리기" }).tap();
+  await expect(page.getByRole("heading", { level: 1, name: "샵에서 입금 확인 중" })).toBeVisible();
   const booking = await bookingOf(tenantA, customer.name);
   const start = page.getByRole("button", { name: "예약 취소하기" });
   await expectTappable(start);
   await start.tap();
-  await expect(page.getByText(/예약금은 자동 환불되지 않아요/)).toBeVisible();
+  await expect(page.getByText(/환불 여부와 금액은 샵에서 확인해 별도로 처리해요/)).toBeVisible();
   const submit = page.getByRole("button", { name: "취소 확정" });
   await expectMobileLayout(page);
   await expect(page.getByRole("button", { name: "예약 유지" })).toBeFocused();
@@ -118,7 +118,7 @@ test("E2E-18 WEB-07 · 입금 신고 후 취소 응답 유실과 링크 재확�
   expect(await eventTypes(booking.id)).toEqual(["created", "deposit_reported", "cancelled"]);
 });
 
-test("E2E-24 · 모바일 예약금 상세에서 설정 예약금·실제 입금액·과입금 차액·환불 차감 후 금액 구분 (PAY-09~11)", async ({ open, tenantA }) => {
+test("E2E-24 · 모바일 예약금 상세에서 예약 당시 예약금·실제 입금액·과입금 차액·환불 차감 후 금액 구분 (PAY-09~11)", async ({ open, tenantA }) => {
   const page = await open();
   const { customer } = await bookAsCustomer(page, tenantA, { service: tenantA.paid, day: tenantA.claimDay(), time: "11:00" });
   const booking = await bookingOf(tenantA, customer.name);
@@ -155,19 +155,19 @@ test("E2E-24 · 모바일 예약금 상세에서 설정 예약금·실제 입금
   await expect(page.getByRole("heading", { level: 1, name: "예약 취소" })).toBeVisible();
   await owner.goto(detailPath);
 
-  const receipt = await operation("종료 건 수납 기록");
+  const receipt = await operation("종료된 예약의 입금 기록");
   await receipt.getByLabel("실제 입금액 (원)").fill("6500");
   await receipt.getByLabel("처리 사유").fill("은행 내역 다시 확인");
-  await save(receipt, "종료 건 수납 기록 저장");
+  await save(receipt, "종료된 예약의 입금 기록 저장");
   await expect(detailValue("과입금 차액")).toHaveText("1,500원");
 
-  const refund = await operation("수동 환불 기록");
+  const refund = await operation("환불 기록");
   await refund.getByLabel("실제 환불 금액 (원)").fill("1500");
   await refund.getByLabel("처리 사유").fill("과입금 차액 환불 완료");
-  await save(refund, "수동 환불 기록 저장");
+  await save(refund, "환불 기록 저장");
 
-  await expect(detailValue("금전 후속")).toHaveText("처리 기록됨");
-  await expect(detailValue("설정 예약금")).toHaveText("5,000원");
+  await expect(detailValue("추가 확인")).toHaveText("처리 기록됨");
+  await expect(detailValue("예약 당시 예약금")).toHaveText("5,000원");
   await expect(detailValue("실제 입금액")).toHaveText("6,500원");
   await expect(detailValue("과입금 차액")).toHaveText("1,500원");
   await expect(detailValue("확인액 − 기록한 환불액")).toHaveText("5,000원");
@@ -202,7 +202,7 @@ test("E2E-31 · 모바일 예약 화면의 계좌 변경 재동의 안내와 체
     await expect(alert).toBeVisible();
     await expect(alert).toBeInViewport({ ratio: 1 });
     const [alertBox, barBox] = [await alert.boundingBox(), await submit.boundingBox()];
-    expect(alertBox && barBox && alertBox.y + alertBox.height <= barBox.y, "오류 안내가 고정 제출 영역에 가려짐").toBe(true);
+    expect(alertBox && barBox && alertBox.y + alertBox.height <= barBox.y, "오류 안내가 제출 버튼보다 위에 표시됨").toBe(true);
     const notice = page.getByRole("status").filter({ hasText: "예약금 입금 계좌가 바뀌었어요." });
     await notice.scrollIntoViewIfNeeded();
     await expect(notice).toBeInViewport({ ratio: 1 });

@@ -107,9 +107,9 @@ export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
     }
   }
 
-  if (!publicKey) return <p className="text-sm text-muted">서버의 푸시 설정이 아직 준비되지 않았어요.</p>;
+  if (!publicKey) return <p className="text-sm text-muted">기기 알림은 아직 사용할 수 없어요.</p>;
   if (support === "unavailable") {
-    return <p className="text-sm text-muted">이 환경에서 푸시를 사용할 수 없어요. iPhone·iPad는 홈 화면에 추가한 앱에서 열어 주세요.</p>;
+    return <p className="text-sm text-muted">이 브라우저에서는 기기 알림을 켤 수 없어요. iPhone·iPad에서는 틈예약을 홈 화면에 추가한 뒤 열어 주세요.</p>;
   }
 
   return (

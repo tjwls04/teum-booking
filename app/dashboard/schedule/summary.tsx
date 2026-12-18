@@ -65,7 +65,7 @@ export async function Today({ supabase, shop, day }: Awaited<ReturnType<typeof r
   return (
     <section aria-labelledby="agenda-title" className={styles.agendaSection}>
       <div className={styles.bar}>
-        <h2 id="agenda-title">{isToday ? "오늘의 예약" : "예약 일정"}{schedule && <em>{total}건</em>}</h2>
+        <h2 id="agenda-title">{isToday ? "오늘 일정" : "예약 일정"}{schedule && <em>{total}건</em>}</h2>
         <Link prefetch={false} href={scheduleHref(day, "day", "")} className="text-link">
           전체 일정 <Chevron />
         </Link>
@@ -91,8 +91,8 @@ export async function Today({ supabase, shop, day }: Awaited<ReturnType<typeof r
                 </li>
               ))}
             </ul>
-          ) : !truncated && <p className={styles.empty}>{isToday ? "오늘" : "이 날"} 예약이 없어요.</p>}
-          {truncated && <p className={styles.note} role="status">조회 한도를 넘어 일부 예약이 보이지 않아요. 전체 일정에서 예약 상태별로 조회해 주세요.</p>}
+          ) : !truncated && <p className={styles.empty}>{isToday ? "오늘" : "이날"} 예약이 없어요.</p>}
+          {truncated && <p className={styles.note} role="status">일부 예약만 표시했어요. 전체 일정에서 예약 상태별로 확인해 주세요.</p>}
           {!truncated && rows.length > listLimit && (
             <div className={styles.note}>
               <p>나머지 {rows.length - listLimit}건은 전체 일정에서 확인하세요.</p>

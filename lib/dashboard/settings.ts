@@ -1,6 +1,6 @@
 export const maxBookingWindowDays = 90;
 
-export type SettingsState = { error?: string };
+export type SettingsState = { error?: string; shopConflict?: boolean };
 export type SettingsAction = (state: SettingsState, form: FormData) => Promise<SettingsState>;
 
 export type Period = {

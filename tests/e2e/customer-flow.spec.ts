@@ -38,7 +38,13 @@ test("E2E-38 · 고객 예약 · 연말 날짜 범위와 오전·오후, 단계 
   await button(page, "12:00").click();
   await next.click();
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-  await expect(page.locator('[aria-current="step"]')).toContainText("정보·확인");
+  await expect(page.locator('[aria-current="step"]')).toContainText("예약 확인");
+  const summary = page.getByRole("region", { name: "예약 내용" });
+  await expect(summary).toContainText("1월 5일");
+  await expect(summary).toContainText("12:00");
+  await expect(summary.locator("dt").allTextContents()).resolves.toEqual(["총 시술 금액", "입금할 예약금"]);
+  await expect(summary.locator("dd").allTextContents()).resolves.toEqual(["30,000원", "5,000원"]);
+  await expect(page.getByText(/이체 후 잔액|현장 결제액|사업자/)).toHaveCount(0);
   await page.getByLabel("이름", { exact: true }).fill("시험");
   await page.getByLabel("휴대전화 번호", { exact: true }).fill("010-0000-0000");
   await page.getByRole("checkbox").check();
@@ -66,10 +72,11 @@ test("E2E-39 · 모바일 고객 예약 · 하단 요약과 오류, 응답 유�
   await button(page, "12:00").click();
   const next = button(page, "예약자 정보 입력");
   await expect(next).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('[aria-hidden="true"]').filter({ hasText: "12:00" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("complementary", { name: "예약 내용" }).getByText(/12:00/)).toBeInViewport({ ratio: 1 });
   await next.click();
   const phone = page.getByLabel("휴대전화 번호", { exact: true });
   const submit = button(page, "예약 신청하기");
+  await expect(submit).not.toBeInViewport();
   const alert = page.getByRole("main").getByRole("alert");
   await page.getByLabel("이름", { exact: true }).fill("시험");
   await phone.fill("12345");
@@ -119,10 +126,10 @@ test("E2E-40 · 이체 안내는 입금 전만 표시하고 취소 뒤 이미 �
     await button(page, "예약 상태 다시 확인").click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await expect(page.getByText(catalog.depositPolicy)).toHaveCount(0);
-    await expect(button(page, "이체 사실 알리기")).toHaveCount(0);
+    await expect(button(page, "입금 알리기")).toHaveCount(0);
     await expect(page.getByText(/시험은행/)).toHaveCount(0);
   }
-  await expect(button(page, "이미 이체한 내역 알리기")).toBeVisible();
+  await expect(button(page, "이미 입금한 내역 알리기")).toBeVisible();
 });
 
 test("E2E-41 · 시간 재조회와 충돌 · 예약 불가와 조회 오류 구분, 같은 조건의 재선택은 동의 유지", async ({ page }) => {
@@ -166,4 +173,104 @@ test("E2E-42 · 고객 예약 · 표시된 일주일이 모두 예약 불가여�
   await expect(closed).toHaveCount(0);
   await button(page, "11:00").click();
   await expect(button(page, "예약자 정보 입력")).toBeEnabled();
+});
+
+test("E2E-46 · 예약 확인에서 시술 시간과 시술 후 샵 준비 시간을 구분한다", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const buffer of [15, 0]) {
+    await page.route("**/api/booking/catalog", (route) => route.fulfill({
+      json: { ...catalog, services: [{ ...catalog.services[0], duration: 60, buffer }] },
+    }));
+    await page.route("**/api/booking/slots", (route) => route.fulfill({ json: ["2026-12-29T12:00:00+09:00"] }));
+    await page.goto("/book/ui-test");
+    await expect(page.getByRole("complementary", { name: "예약 내용" }).locator(":scope > p")).toHaveCount(0);
+    await button(page, "12:00").click();
+    await button(page, "예약자 정보 입력").click();
+    const summary = page.getByRole("region", { name: "예약 내용" });
+    await expect(summary.getByText("시술 시간 60분", { exact: true })).toBeVisible();
+    if (buffer) await expect(summary.getByText("시술 후 샵 준비 시간 15분")).toBeVisible();
+    else await expect(summary.getByText(/준비 시간/)).toHaveCount(0);
+    await expect(summary.locator(":scope > p")).toHaveCount(0);
+    await expect(summary.getByText("입금할 예약금")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
+
+test("E2E-47 · 시간 충돌 후 조건 재조회가 연속 실패해도 키보드로 다시 시도한다", async ({ page }) => {
+  await openForm(page);
+  await button(page, "12:00").click();
+  await button(page, "예약자 정보 입력").click();
+  await page.getByLabel("이름", { exact: true }).fill("시험");
+  await page.getByLabel("휴대전화 번호", { exact: true }).fill("01000000000");
+  await page.getByRole("checkbox").check();
+  await page.route("**/api/booking/create", (route) => route.fulfill({
+    status: 409, json: { code: "r5_time", message: "선택한 시간은 예약할 수 없어요." },
+  }));
+  let failures = 0;
+  await page.route("**/api/booking/slots", (route) => {
+    if (route.request().postDataJSON().day !== catalog.today || failures >= 3) return route.fallback();
+    failures++;
+    return route.abort();
+  });
+  await button(page, "예약 신청하기").click();
+  await expect(page.getByText("선택한 시간은 예약할 수 없어요.")).toBeFocused();
+  const retry = button(page, "예약 조건 다시 불러오기");
+  await retry.focus();
+  for (const count of [2, 3]) {
+    await page.keyboard.press("Enter");
+    await expect.poll(() => failures).toBe(count);
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeInViewport();
+    await expect(button(page, "예약 신청하기")).toBeDisabled();
+  }
+  await page.keyboard.press("Enter");
+  await expect(button(page, "11:45")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "방문 시간" })).toBeFocused();
+  await expect(page.getByRole("checkbox")).toBeChecked();
+});
+
+test("E2E-48 · 시간 조회가 복구돼도 샵 정보 재조회에 실패하면 키보드로 이어간다", async ({ page }) => {
+  await openForm(page);
+  await page.route("**/api/booking/slots", (route) => {
+    if (route.request().postDataJSON().day === "2026-12-30") return route.abort();
+    return route.fallback();
+  });
+  await page.locator('[data-date="2026-12-30"]').click();
+  const retry = button(page, "예약 조건 다시 불러오기");
+  await retry.focus();
+  await page.route("**/api/booking/slots", (route) => route.fulfill({ json: ["2026-12-30T11:45:00+09:00"] }));
+  await page.route("**/api/booking/catalog", (route) => route.abort(), { times: 1 });
+  await page.keyboard.press("Enter");
+  await expect(button(page, "11:45")).toBeVisible();
+  await expect(button(page, "샵 정보 다시 불러오기")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "샵 정보 다시 불러오기")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "방문 시간" })).toBeFocused();
+});
+
+test("E2E-49 · 시간 재시도 실패 뒤 늦게 도착한 새 조건으로 시간이 복구되면 제목에 초점을 유지한다", async ({ page }) => {
+  await openForm(page);
+  const day = "2026-12-30";
+  await page.route("**/api/booking/slots", (route) => {
+    const request = route.request().postDataJSON();
+    if (request.day !== day) return route.fallback();
+    return request.policy === 2 ? route.fulfill({ json: [`${day}T13:00:00+09:00`] }) : route.abort();
+  });
+  const delayed = Promise.withResolvers<void>();
+  await page.route("**/api/booking/catalog", async (route) => {
+    await delayed.promise;
+    await route.fulfill({ json: { ...catalog, policyRevision: 2 } });
+  });
+  await page.locator(`[data-date="${day}"]`).click();
+  const retry = button(page, "예약 조건 다시 불러오기");
+  await retry.focus();
+  const failed = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/slots") && request.postDataJSON().day === day);
+  await page.keyboard.press("Enter");
+  await failed;
+  await expect(retry).toBeFocused();
+  delayed.resolve();
+  await expect(button(page, "13:00")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "방문 시간" })).toBeFocused();
 });

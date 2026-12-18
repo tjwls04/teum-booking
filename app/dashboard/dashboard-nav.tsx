@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { measureBottomBar } from "../bottom-bar";
 import { Wordmark } from "../site-header";
 import styles from "./dashboard.module.css";
@@ -15,7 +15,7 @@ const primary = [
 ] as const;
 
 const settings = [
-  ["/dashboard#shop-info", "샵 정보", "M4 11v10h16V11M2 9l2-6h16l2 6q-2.5 5-5 0-2.5 5-5 0-2.5 5-5 0-2.5 5-5 0zM9 21v-6h6v6"],
+  ["/dashboard/shop", "샵 정보", "M4 11v10h16V11M2 9l2-6h16l2 6q-2.5 5-5 0-2.5 5-5 0-2.5 5-5 0-2.5 5-5 0zM9 21v-6h6v6"],
   ["/dashboard/services", "시술", "M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1"],
   ["/dashboard/hours", "영업시간", "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2"],
   ["/dashboard/policy", "예약 정책", "M5 2h10l4 4v16H5zM9 10h6m-6 4h6m-6 4h4"],
@@ -30,17 +30,6 @@ export function DashboardNav({ hasShop, unread, logout }: {
 }) {
   const path = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [shopInfo, setShopInfo] = useState(false);
-
-  useEffect(() => {
-    function updateAnchor() {
-      setShopInfo(path === "/dashboard" && window.location.hash === "#shop-info");
-    }
-    updateAnchor();
-    window.addEventListener("hashchange", updateAnchor);
-    return () => window.removeEventListener("hashchange", updateAnchor);
-  }, [path]);
-
   useEffect(() => {
     const mobile = window.matchMedia("(max-width: 990px)");
     function closeOnDesktop() {
@@ -50,15 +39,11 @@ export function DashboardNav({ hasShop, unread, logout }: {
     return () => mobile.removeEventListener("change", closeOnDesktop);
   }, []);
 
-  const current = hasShop && path === "/dashboard" && shopInfo ? "/dashboard#shop-info" : path;
-  const inSettings = settings.some(([href]) => current === href || current.startsWith(`${href}/`));
+  const inSettings = settings.some(([href]) => path === href || path.startsWith(`${href}/`));
   const settingsLinks = hasShop && settings.map(([href, label, icon]) => (
     <Link key={href} href={href} prefetch={false} className={styles.item}
-      aria-current={current === href || current.startsWith(`${href}/`) ? "page" : undefined}
-      onNavigate={() => {
-        dialog.current?.close();
-        setShopInfo(href === "/dashboard#shop-info");
-      }}>
+      aria-current={path === href || path.startsWith(`${href}/`) ? "page" : undefined}
+      onNavigate={() => dialog.current?.close()}>
       <Icon path={icon} />{label}
     </Link>
   ));
@@ -77,8 +62,7 @@ export function DashboardNav({ hasShop, unread, logout }: {
           {primary.slice(0, hasShop ? undefined : 1).map(([href, label, icon]) => (
             <Link prefetch={false} key={href} href={href} className={styles.item}
               aria-label={href === "/dashboard/notifications" && unread > 0 ? `알림 ${unread}건` : undefined}
-              onNavigate={() => setShopInfo(false)}
-              aria-current={current === href || (href !== "/dashboard" && current.startsWith(`${href}/`)) ? "page" : undefined}>
+              aria-current={path === href || (href !== "/dashboard" && path.startsWith(`${href}/`)) ? "page" : undefined}>
               <Icon path={icon} />
               {hasShop ? label : "샵 등록"}
               {href === "/dashboard/notifications" && unread > 0 && (

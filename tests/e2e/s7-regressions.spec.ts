@@ -76,20 +76,20 @@ for (const [field, value, recover] of [
   });
 }
 
-test("E2E-29 · 대시보드의 입금 확인 대기 건에서 신고 목록 열기", async ({ open }) => {
-  const tenantA = await createTenant("reported-owner");
-  const tenantB = await createTenant("reported-outsider");
+test("E2E-29 · 대시보드의 입금 확인 대기 건에서 신고 목록 열기", async ({ open }, { workerIndex }) => {
+  const tenantA = await createTenant(`reported-owner-${workerIndex}`);
+  const tenantB = await createTenant(`reported-outsider-${workerIndex}`);
   const day = tenantA.claimDay();
   const waiting = fakeCustomer();
   await seedBooking(tenantA, { service: tenantA.paid, day, time: "11:00", name: waiting.name });
   const page = await open();
   const { customer } = await bookAsCustomer(page, tenantA, { service: tenantA.paid, day, time: "10:00" });
-  await page.getByRole("button", { name: "이체 사실 알리기" }).click();
-  await expect(page.getByRole("heading", { name: "사업자 입금 확인 대기" })).toBeVisible();
+  await page.getByRole("button", { name: "입금 알리기" }).click();
+  await expect(page.getByRole("heading", { name: "샵에서 입금 확인 중" })).toBeVisible();
 
   const outsider = await open(tenantB.cookies);
   await outsider.goto("/dashboard/deposits?tab=reported");
-  await expect(outsider.getByText("이 분류에 해당하는 예약이 없어요.")).toBeVisible();
+  await expect(outsider.getByText("해당하는 예약이 없어요.")).toBeVisible();
   await expect(outsider.getByRole("link", { name: new RegExp(customer.name) })).toHaveCount(0);
   const guest = await open();
   await guest.goto("/dashboard/deposits?tab=reported");
@@ -97,13 +97,12 @@ test("E2E-29 · 대시보드의 입금 확인 대기 건에서 신고 목록 열
 
   const owner = await open(tenantA.cookies);
   await owner.goto("/dashboard");
-  await expect(owner.getByRole("link", { name: "예약금 관리 열기" })).toHaveAttribute("href", "/dashboard/deposits?tab=reported");
-  const reported = owner.getByRole("link", { name: /이체 신고.*1건/ });
+  const reported = owner.getByRole("link", { name: "확인할 입금 모두 보기" });
   await expect(reported).toBeVisible();
   await reported.focus();
   await reported.press("Enter");
   await expect(owner).toHaveURL(/\/dashboard\/deposits\?tab=reported$/);
-  await expect(owner.getByRole("link", { name: "이체 신고 1", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(owner.getByRole("link", { name: "확인할 입금 1", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByRole("link", { name: new RegExp(customer.name) })).toBeVisible();
   await expect(owner.getByRole("link", { name: new RegExp(waiting.name) })).toHaveCount(0);
   await owner.getByRole("link", { name: "입금 대기 1", exact: true }).click();

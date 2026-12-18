@@ -9,7 +9,7 @@ import styles from "./dashboard.module.css";
 import { SessionHistory } from "./session-history";
 
 export const metadata: Metadata = {
-  title: "사업자 대시보드",
+  title: "샵 관리",
   robots: { index: false, follow: false },
   manifest: "/manifest.webmanifest",
   icons: { apple: "/app-icon-180.png" },
@@ -31,13 +31,13 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <div>
             <span className="wordmark-symbol" aria-hidden="true" />
             <div className={styles.identity}>
-              <strong>{shop?.name ?? "사업자 대시보드"}</strong>
-              <small>{user.email}</small>
+              <strong>{shop?.name ?? "샵 관리"}</strong>
+              {!shop && <small>{user.email}</small>}
             </div>
           </div>
           {shop && (
             <Link href={`/book/${shop.slug}`} className="text-link">
-              공개 예약 링크 열기 <span aria-hidden="true">↗</span>
+              예약 링크 열기 <span aria-hidden="true">↗</span>
             </Link>
           )}
         </header>

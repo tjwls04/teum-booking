@@ -15,7 +15,7 @@ import { changeBooking } from "../actions";
 
 const eventLabels: Record<string, string> = {
   created: "예약 생성", rescheduled: "시간 변경", cancelled: "취소", expired: "만료",
-  completed: "시술 완료", no_show: "노쇼", deposit_reported: "이체 신고", deposit_reported_late: "예약 종료 후 이체 신고",
+  completed: "시술 완료", no_show: "노쇼", deposit_reported: "고객이 입금을 알림", deposit_reported_late: "예약 종료 후 고객이 입금을 알림",
   corrected_to_completed: "상태 정정 · 노쇼 → 완료",
   corrected_to_no_show: "상태 정정 · 완료 → 노쇼",
 };
@@ -63,8 +63,8 @@ export default async function DetailPage({ params, searchParams }: PageProps<"/d
     ["예약금", `${won(booking.deposit_krw)} · ${depositLabels[booking.deposit_status]}`],
   ];
   if (booking.deposit_due_at) fields.push(["예약금 기한", seoulDateTime(booking.deposit_due_at)]);
-  if (booking.money_followup_status === "review_needed") fields.push(["금전 후속 상태", "확인 필요"]);
-  if (booking.money_followup_status === "resolved_recorded") fields.push(["금전 후속 상태", "처리 기록됨"]);
+  if (booking.money_followup_status === "review_needed") fields.push(["입금·환불 추가 확인", "확인 필요"]);
+  if (booking.money_followup_status === "resolved_recorded") fields.push(["입금·환불 추가 확인", "처리 기록됨"]);
 
   const operations = [
     active && !started && (
@@ -76,7 +76,7 @@ export default async function DetailPage({ params, searchParams }: PageProps<"/d
     active && (
       <Operation key={`cancel:${booking.revision}`} shop={shop.id} booking={booking} name="cancel" label="예약 취소">
         <Field label="취소 사유" name="reason" maxLength={200} required />
-        {booking.deposit_krw > 0 && <p className="text-sm text-muted">예약을 취소하면 금전 후속 확인이 필요한 건으로 기록돼요.</p>}
+        {booking.deposit_krw > 0 && <p className="text-sm text-muted">예약을 취소한 뒤 예약금 입금이나 환불 여부를 확인해 주세요.</p>}
       </Operation>
     ),
     started && booking.status === "confirmed" && (

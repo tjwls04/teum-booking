@@ -101,7 +101,7 @@ test("E2E-20 · 갱신 오류·재시도·탭 복귀와 입력값 유지 (NET-03
   await expect(owner.getByRole("link", { name: new RegExp(second) })).toBeVisible();
   await expect(dateInput).toHaveValue(draftDay);
 
-  await owner.getByRole("link", { name: "수동 예약 등록" }).click();
+  await owner.getByRole("link", { name: "예약 추가" }).click();
   const nameInput = owner.getByLabel("고객 이름");
   await nameInput.fill("작성 중인 예약");
   const before = refreshes;

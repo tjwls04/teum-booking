@@ -17,7 +17,7 @@ export default async function PolicyPage({ searchParams }: PageProps<"/dashboard
 
   return (
     <>
-      <Heading title="예약 정책" description="예약 가능 시간과 취소 기한, 고객에게 보일 안내와 예약금 입금 계좌를 설정하세요." saved={saved === "1"} />
+      <Heading title="예약 정책" saved={saved === "1"} />
       {error ? <ReadError /> : (
         <SettingsForm key={shop.policy_revision} action={savePolicy} submitLabel="예약 정책 저장" wide>
           <input type="hidden" name="shop" value={shop.id} />
@@ -26,13 +26,13 @@ export default async function PolicyPage({ searchParams }: PageProps<"/dashboard
             <fieldset className={styles.group}>
               <legend>예약·취소 기한</legend>
               <div className={styles.fields}>
-                <Field label="예약 가능 최소 여유 (분)" name="notice" type="number" min={0} step={1}
+                <Field label="예약 시작 몇 분 전까지 받을까요?" name="notice" type="number" min={0} step={1}
                   initial={shop.min_notice_minutes} required />
                 <Field label="예약 가능 기간 (일)" name="window" type="number" min={1} max={maxBookingWindowDays} step={1}
                   initial={shop.booking_window_days} hint="오늘을 포함해 최대 90일까지 설정할 수 있어요." required />
                 <Field label="예약 시작 전 취소 기한 (분)" name="cancellationNotice" type="number" min={0} step={1}
                   initial={shop.cancellation_notice_minutes} hint="0분이면 예약 시작 전까지 취소할 수 있어요." required />
-                <SelectField label="입금 확인 요청 기한" name="report" initial={String(shop.deposit_report_minutes)}
+                <SelectField label="입금 알리기 기한" name="report" initial={String(shop.deposit_report_minutes)}
                   options={[["30", "30분"], ["60", "60분"], ["120", "120분"]]} />
               </div>
               <TextField label="취소 안내" name="cancellationPolicy" initial={shop.cancellation_policy} />

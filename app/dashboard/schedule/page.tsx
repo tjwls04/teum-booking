@@ -24,11 +24,11 @@ export default async function SchedulePage({ searchParams }: PageProps<"/dashboa
 
   return (
     <>
-      <Heading title="예약 관리" description="서울 기준으로 예약과 차단 일정을 확인하세요." saved={params.saved === "1"}
+      <Heading title="예약 관리" saved={params.saved === "1"}
         actions={
           <>
             <Link prefetch={false} href={`/dashboard/schedule/block?date=${day}`} className="status-link">시간 차단</Link>
-            <Link prefetch={false} href={`/dashboard/schedule/new?date=${day}`} className={`auth-button ${styles.btnLink}`}>수동 예약 등록</Link>
+            <Link prefetch={false} href={`/dashboard/schedule/new?date=${day}`} className={`auth-button ${styles.btnLink}`}>예약 추가</Link>
           </>
         } />
       <div className={styles.toolbar}>

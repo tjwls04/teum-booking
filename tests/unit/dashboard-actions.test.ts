@@ -71,6 +71,14 @@ describe("saveShop", () => {
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/dashboard", "layout");
   });
 
+  it("기존 샵의 리비전 충돌은 이전 예약 링크를 숨길 수 있도록 구별한다", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "PT409", message: "r4_stale" } });
+    expect(await run(() => saveShop({}, form({ ...create, shop: ids.shop, revision: "4" })))).toEqual({
+      state: { shopConflict: true, error: expect.stringMatching(/다른 화면에서.*새로고침.*예약 링크/) },
+    });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
   it("기존 샵은 ID와 버전을 함께 전달한다", async () => {
     await run(() => saveShop({}, form({ ...create, shop: ids.shop, revision: "4" })));
     expect(mocks.rpc).toHaveBeenCalledWith("r4_save_shop", expect.objectContaining({ p_shop_id: ids.shop, p_revision: 4 }));
@@ -90,7 +98,7 @@ describe("saveShop", () => {
     ["기존 샵인데 버전 0", { shop: ids.shop, revision: "0" }],
   ])("%s이면 RPC 없이 입력 오류를 반환한다", async (_name, patch) => {
     expect(await run(() => saveShop({}, form({ ...create, ...patch })))).toEqual({
-      state: { error: "샵 이름과 공개 주소를 확인해 주세요." },
+      state: { error: "샵 이름과 예약 링크 주소를 확인해 주세요." },
     });
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
@@ -101,7 +109,7 @@ describe("saveShop", () => {
   });
 
   it.each([
-    [{ code: "PT409", message: "r4_slug_taken" }, "이미 사용 중인 공개 주소예요. 다른 값을 입력해 주세요."],
+    [{ code: "PT409", message: "r4_slug_taken" }, "이미 사용 중인 예약 링크 주소예요. 다른 값을 입력해 주세요."],
     [{ code: "PT409", message: "r4_stale" }, "다른 화면에서 설정이 변경됐어요. 새로고침한 뒤 다시 입력해 주세요."],
     [{ code: "42501", message: "r4_owner" }, "이 설정을 변경할 권한이 없어요."],
     [{ code: "PGRST202", message: "not found" }, "샵 설정 기능이 아직 준비되지 않았어요."],
