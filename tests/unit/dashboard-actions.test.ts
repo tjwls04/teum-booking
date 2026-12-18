@@ -287,7 +287,7 @@ describe("savePolicy", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("r4_save_policy", expect.objectContaining({ p_bank: "", p_account_number: "", p_account_holder: "" }));
   });
 
-  it.each([30, 60, 120])("입금 신고 기한 %i분을 허용한다", async (report) => {
+  it.each([30, 60, 120])("예약금 입금 및 알림 기한 %i분을 허용한다", async (report) => {
     expect(await run(() => savePolicy({}, form({ ...base, report: String(report) })))).toHaveProperty("redirect");
   });
 
@@ -299,8 +299,8 @@ describe("savePolicy", () => {
   it.each([
     ["예약 가능 기간 0일", { window: "0" }],
     ["예약 가능 기간 91일", { window: "91" }],
-    ["신고 기한 45분", { report: "45" }],
-    ["신고 기한 0분", { report: "0" }],
+    ["예약금 입금 및 알림 기한 45분", { report: "45" }],
+    ["예약금 입금 및 알림 기한 0분", { report: "0" }],
     ["최소 여유 음수", { notice: "-1" }],
     ["취소 마감 소수", { cancellationNotice: "1.5" }],
     ["최소 여유 누락", { notice: "" }],

@@ -6,7 +6,7 @@ import { type Confirmation, seoulDateTime, validToken, won } from "../../lib/boo
 import styles from "../book/booking.module.css";
 
 const statusLabels = {
-  pending_deposit: "예약금 입금 대기",
+  pending_deposit: "예약금을 입금해 주세요",
   confirmed: "예약 확정",
   completed: "이용 완료",
   no_show: "미방문",
@@ -131,16 +131,17 @@ export function ConfirmationView() {
                   <div><dt>지금 입금할 예약금</dt><dd><strong>{won(booking.deposit)}</strong></dd></div>
                   <div><dt>계좌</dt><dd>{booking.account.bank} {booking.account.number}</dd></div>
                   <div><dt>예금주</dt><dd>{booking.account.holder}</dd></div>
-                  {booking.dueAt && <div><dt>입금 알리기 기한</dt><dd>{seoulDateTime(booking.dueAt)}</dd></div>}
+                  {booking.dueAt && <div className={styles.deadline}><dt>예약금 입금 및 알림 기한</dt><dd>{seoulDateTime(booking.dueAt)}</dd></div>}
                 </dl>
-                <p>예약금을 보낸 뒤 ‘입금 알리기’를 눌러 주세요. 샵에서 확인하면 예약이 확정돼요.</p>
+                <p>샵에서 입금을 확인하면 예약이 확정돼요.</p>
                 {booking.depositPolicy && <p className="whitespace-pre-wrap text-muted">{booking.depositPolicy}</p>}
+                {canReport && <p>이미 입금하셨다면 아래 버튼을 눌러 주세요.</p>}
                 {reportButton}
               </section>
             )}
-            {reported && <p>샵에 입금 소식을 전했어요. 확인할 때까지 예약 시간은 그대로예요.</p>}
+            {reported && <p>샵에 입금을 알렸어요. 샵에서 확인할 때까지 예약 시간은 그대로예요.</p>}
             {booking.status === "expired" && (
-              <p>입금을 알릴 수 있는 기한이 지나 예약이 만료됐어요.</p>
+              <p>예약금 입금 및 알림 기한이 지나 예약이 만료됐어요.</p>
             )}
             {booking.followup === "review_needed" && <p>예약은 종료됐어요. 입금 내역은 샵에 문의해 주세요.</p>}
             {!(awaiting && booking.account) && reportButton}
@@ -180,7 +181,7 @@ export function ConfirmationView() {
               } catch {
                 setMessage("주소창에서 이 페이지의 링크를 직접 복사해 주세요.");
               }
-            }}>{copied ? "예약 링크를 복사했어요" : "예약 링크 복사"}</button>
+            }}>{copied ? "예약 확인 링크를 복사했어요" : "예약 확인 링크 복사"}</button>
           </>
         )}
         {busy && !booking && <p role="status">예약 정보를 확인하는 중이에요.</p>}

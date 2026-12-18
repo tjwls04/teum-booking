@@ -32,7 +32,7 @@ export default async function PolicyPage({ searchParams }: PageProps<"/dashboard
                   initial={shop.booking_window_days} hint="오늘을 포함해 최대 90일까지 설정할 수 있어요." required />
                 <Field label="예약 시작 전 취소 기한 (분)" name="cancellationNotice" type="number" min={0} step={1}
                   initial={shop.cancellation_notice_minutes} hint="0분이면 예약 시작 전까지 취소할 수 있어요." required />
-                <SelectField label="입금 알리기 기한" name="report" initial={String(shop.deposit_report_minutes)}
+                <SelectField label="예약금 입금 및 알림 기한" name="report" initial={String(shop.deposit_report_minutes)}
                   options={[["30", "30분"], ["60", "60분"], ["120", "120분"]]} />
               </div>
               <TextField label="취소 안내" name="cancellationPolicy" initial={shop.cancellation_policy} />

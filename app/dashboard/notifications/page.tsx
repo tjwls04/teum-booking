@@ -68,14 +68,14 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/da
       )}
       <section className={styles.section} aria-labelledby="push-heading">
         <div>
-          <h2 id="push-heading">기기 푸시 알림</h2>
+          <h2 id="push-heading">기기 알림</h2>
           <p>기기 알림을 꺼도 이 화면에서 알림을 볼 수 있어요.</p>
         </div>
-        {preferences.error || !settings ? <p role="alert" className="auth-error">푸시 설정을 불러오지 못했어요.</p> : (
+        {preferences.error || !settings ? <p role="alert" className="auth-error">기기 알림 설정을 불러오지 못했어요. 새로고침해 주세요.</p> : (
           <>
             <div className={styles.pushState}>
               <p>연결한 모든 기기의 알림 <strong>{settings.enabled ? "켜짐" : "꺼짐"}</strong></p>
-              <NotificationControl action={setPushEnabled} label={settings.enabled ? "푸시 끄기" : "푸시 켜기"}>
+              <NotificationControl action={setPushEnabled} label={settings.enabled ? "기기 알림 끄기" : "기기 알림 켜기"}>
                 <input type="hidden" name="enabled" value={settings.enabled ? "no" : "yes"} />
               </NotificationControl>
             </div>

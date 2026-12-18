@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { DepositOverview } from "../../app/dashboard/deposits/overview";
 import { Today } from "../../app/dashboard/schedule/summary";
+import { depositDeadlineLabel } from "../../lib/dashboard/deposits";
 
 const day = "2026-12-17";
 function context(data: unknown) {
@@ -51,7 +52,7 @@ describe("사업자 홈의 입금 확인", () => {
     expect(html).not.toContain("0건");
   });
 
-  it("신고 전체 건수와 개별 예약금을 구별하고 세 건까지만 표시한다", async () => {
+  it("고객 입금 알림 전체 건수와 개별 예약금을 구별하고 세 건까지만 표시한다", async () => {
     const items = [1, 2, 3, 4].map((id) => ({
       id, starts_at: `2026-12-17T0${id}:00:00Z`, deposit_krw: id * 5000, customer_name: `손님${id}`,
     }));
@@ -65,6 +66,19 @@ describe("사업자 홈의 입금 확인", () => {
       expect(rows[index]).toContain(`>${amount}</strong>`);
     }
     expect(html).not.toContain("손님4");
-    expect(html).not.toContain("입금 대기</dt>");
+    expect(html).not.toContain("입금 알림 대기</dt>");
+  });
+});
+
+describe("관리 상세의 예약금 기한", () => {
+  it("입금 알림 대기 중인 유효 예약에만 행동 기한을 표시한다", () => {
+    expect(depositDeadlineLabel({ status: "pending_deposit", deposit_status: "awaiting_transfer" })).toBe("예약금 입금 및 알림 기한");
+  });
+
+  it.each([
+    ["pending_deposit", "reported"], ["confirmed", "verified"],
+    ["cancelled", "awaiting_transfer"], ["expired", "awaiting_transfer"],
+  ] as const)("%s · %s이면 기존 기록으로 구분한다", (status, deposit_status) => {
+    expect(depositDeadlineLabel({ status, deposit_status })).toBe("예약금 입금 및 알림 기한 (기록)");
   });
 });

@@ -24,9 +24,12 @@ function applicationKey(value: string) {
   return Uint8Array.from(atob(`${value.replace(/-/g, "+").replace(/_/g, "/")}=`), (char) => char.charCodeAt(0));
 }
 
+const permissionHelp = "브라우저와 기기 설정에서 틈예약 알림을 허용한 뒤 다시 연결해 주세요.";
+const browserHelp = "알림을 지원하는 브라우저에서 열어 주세요. iPhone·iPad에서는 틈예약을 홈 화면에 추가한 뒤 열어 주세요.";
+
 export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
   const [registration, setRegistration] = useState<ServiceWorkerRegistration>();
-  const [support, setSupport] = useState<"checking" | "ready" | "unavailable">("checking");
+  const [supportError, setSupportError] = useState("");
   const [hasSubscription, setHasSubscription] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState({ error: false, text: "" });
@@ -34,8 +37,12 @@ export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
   useEffect(() => {
     let mounted = true;
     async function activate() {
-      if (!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-        if (mounted) setSupport("unavailable");
+      if (!window.isSecureContext) {
+        if (mounted) setSupportError("보안 연결이 필요해요. HTTPS 주소로 다시 열어 주세요.");
+        return;
+      }
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        if (mounted) setSupportError(browserHelp);
         return;
       }
       try {
@@ -45,9 +52,8 @@ export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
         if (!mounted) return;
         setRegistration(worker);
         setHasSubscription(Boolean(existing));
-        setSupport("ready");
       } catch {
-        if (mounted) setSupport("unavailable");
+        if (mounted) setSupportError("기기 알림 설정을 불러오지 못했어요. 새로고침한 뒤 다시 시도해 주세요.");
       }
     }
     if (publicKey) void activate();
@@ -59,8 +65,10 @@ export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
     setBusy(true);
     setFeedback({ error: false, text: "" });
     try {
-      if (await Notification.requestPermission() !== "granted") {
-        setFeedback({ error: true, text: "이 기기의 브라우저 또는 시스템 설정에서 알림을 허용해 주세요." });
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setFeedback({ error: true, text: permission === "denied" ? permissionHelp
+          : "다시 연결한 뒤 알림 요청에서 ‘허용’을 선택해 주세요." });
         return;
       }
       const key = applicationKey(publicKey);
@@ -77,8 +85,11 @@ export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
       const { endpoint, keys } = subscription.toJSON();
       const error = await registerPush(endpoint, keys?.p256dh, keys?.auth);
       setFeedback({ error: Boolean(error), text: error ?? "이 기기를 연결했어요." });
-    } catch {
-      setFeedback({ error: true, text: "이 기기를 연결하지 못했어요. 브라우저 설정을 확인해 주세요." });
+    } catch (error) {
+      const text = Notification.permission === "denied" ? permissionHelp
+        : error instanceof DOMException && error.name === "NotSupportedError" ? browserHelp
+        : "이 기기를 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+      setFeedback({ error: true, text });
     } finally {
       setBusy(false);
     }
@@ -108,15 +119,13 @@ export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
   }
 
   if (!publicKey) return <p className="text-sm text-muted">기기 알림은 아직 사용할 수 없어요.</p>;
-  if (support === "unavailable") {
-    return <p className="text-sm text-muted">이 브라우저에서는 기기 알림을 켤 수 없어요. iPhone·iPad에서는 틈예약을 홈 화면에 추가한 뒤 열어 주세요.</p>;
-  }
+  if (supportError) return <p className="text-sm text-muted">{supportError}</p>;
 
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <button className="auth-button" type="button" disabled={busy || !registration} onClick={connect}>
-          {support === "checking" ? "기기 확인 중…" : "이 기기 연결"}
+          {!registration ? "기기 확인 중…" : "이 기기 연결"}
         </button>
         {hasSubscription && (
           <button className="status-link" type="button" disabled={busy} onClick={disconnect}>이 기기 연결 해제</button>

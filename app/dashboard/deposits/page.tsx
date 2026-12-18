@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { seoulDateTime, won } from "../../../lib/booking/types";
-import { depositLabels, type DepositList, type DepositTab, depositTabs } from "../../../lib/dashboard/deposits";
+import { depositStatusLabel, type DepositList, type DepositTab, depositTabs } from "../../../lib/dashboard/deposits";
 import { statusLabels } from "../../../lib/dashboard/schedule";
 import { requireShop } from "../../../lib/dashboard/server";
 import styles from "../dashboard.module.css";
@@ -30,7 +30,7 @@ export default async function DepositPage({ searchParams }: PageProps<"/dashboar
             ))}
           </nav>
           {tab === "reported" && model.items.length > 0 && (
-            <p className={styles.listNotice}>고객이 입금을 알린 예약이에요. 은행에서 실제 입금액을 확인해 주세요.</p>
+            <p className={styles.listNotice}>고객이 입금을 알렸습니다. 은행 입금 내역과 예약금을 대조해 주세요.</p>
           )}
           {!model.items.length ? <p className={styles.empty}>해당하는 예약이 없어요.</p> : (
             <ul className={styles.agenda}>
@@ -46,11 +46,11 @@ export default async function DepositPage({ searchParams }: PageProps<"/dashboar
                         <small className={styles.rowMeta}>
                           <span className="state" data-state={item.status}>{statusLabels[item.status]}</span>
                           {" · "}
-                          <span className="state" data-state={item.deposit_status}>{depositLabels[item.deposit_status]}</span>
+                          <span className="state" data-state={item.deposit_status}>{depositStatusLabel(item)}</span>
                         </small>
                         {delayed && <small className={`${styles.rowMeta} ${styles.delayed}`}>입금 확인 지연</small>}
-                        {item.status === "pending_deposit" && item.deposit_due_at && (
-                          <small className={styles.rowMeta}>입금 알림 기한 {seoulDateTime(item.deposit_due_at)}</small>
+                        {item.status === "pending_deposit" && item.deposit_status === "awaiting_transfer" && item.deposit_due_at && (
+                          <small className={styles.rowMeta}>예약금 입금 및 알림 기한 {seoulDateTime(item.deposit_due_at)}</small>
                         )}
                       </span>
                       <strong className={styles.rowAmount}>{won(item.deposit_krw)}</strong>

@@ -49,7 +49,7 @@ export async function DepositOverview({ supabase, shop }: Awaited<ReturnType<typ
           전체 보기 <Chevron />
         </Link>
       </div>
-      {error || !counts ? <p className="auth-error" role="alert">입금 내역을 불러오지 못했어요.</p> : reported > 0 ? (
+      {error || !counts ? <p className="auth-error" role="alert">입금 내역을 불러오지 못했어요. 새로고침해 주세요.</p> : reported > 0 ? (
         <ul className={styles.requests}>
           {items.slice(0, shownRequests).map((item) => <Request key={item.id} item={item} />)}
         </ul>

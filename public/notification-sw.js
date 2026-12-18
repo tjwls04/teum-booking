@@ -1,10 +1,10 @@
 /* global clients */
 const messages = {
   created: "새 예약이 들어왔어요.",
-  deposit_reported: "고객이 입금을 신고했어요.",
+  deposit_reported: "고객이 입금을 알렸어요. 은행 입금 내역을 확인해 주세요.",
   cancelled: "고객이 예약을 취소했어요.",
-  expired: "입금 기한이 지나 예약이 만료됐어요.",
-  deposit_reported_late: "종료된 예약의 입금 신고를 확인해 주세요.",
+  expired: "예약금 입금 및 알림 기한이 지나 예약이 만료됐어요.",
+  deposit_reported_late: "예약 종료 후 고객 입금 알림이 도착했어요. 입금 내역을 확인해 주세요.",
   deposit_delayed: "입금 확인이 필요한 예약이 있어요.",
   today: "오늘 예정된 예약을 확인해 주세요.",
 };

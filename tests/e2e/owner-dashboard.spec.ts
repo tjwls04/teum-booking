@@ -21,7 +21,7 @@ async function tinyTargets(page: Page) {
   });
 }
 
-test("E2E-34 · 사업자 홈은 오늘 일정과 입금 확인 대기를 실제 데이터로 먼저 보여 준다 (S7-6)", async ({ open }) => {
+test("E2E-34 · 사업자 홈은 오늘 일정과 확인할 입금을 실제 데이터로 먼저 보여 준다 (S7-6)", async ({ open }) => {
   const tenant = await createTenant(`n${randomBytes(3).toString("hex")}`);
   const tomorrow = seoulDay(1);
   const later = seoulDay(2);
@@ -44,7 +44,7 @@ test("E2E-34 · 사업자 홈은 오늘 일정과 입금 확인 대기를 실제
   await expect(agenda.getByRole("heading")).toHaveText("오늘 일정0건");
   await expect(agenda.getByText("오늘 예약이 없어요.")).toBeVisible();
 
-  // 입금 확인 대기: 실제 이체 신고 건수·고객·금액이 보이고 입금 확인 화면으로 바로 이동한다.
+  // 확인할 입금의 실제 알림 건수·고객·금액이 보이고 입금 확인 화면으로 바로 이동한다.
   const deposits = page.getByRole("region", { name: /확인할 입금/ });
   await expect(deposits.getByRole("heading")).toHaveText("확인할 입금1건");
   const request = deposits.getByRole("link", { name: new RegExp(customer.name) });
@@ -75,7 +75,7 @@ test("E2E-34 · 사업자 홈은 오늘 일정과 입금 확인 대기를 실제
   await page.goto("/dashboard?date=2026-13-45");
   await expect(page.getByRole("region", { name: /오늘 일정/ })).toBeVisible();
 
-  // 어느 폭에서도 가로로 넘치지 않고, 오늘 일정과 입금 확인 대기가 첫 화면 안에 들어온다.
+  // 어느 폭에서도 가로로 넘치지 않고, 오늘 일정과 확인할 입금이 첫 화면 안에 들어온다.
   await page.goto("/dashboard");
   for (const width of widths) {
     await page.setViewportSize({ width, height: width < 700 ? 800 : 900 });
@@ -221,7 +221,7 @@ test("E2E-36 · 시간 차단은 실패해도 입력을 남기고, 저장하면 
   await page.getByLabel("차단 사유").fill(reason);
   await page.getByRole("button", { name: "시간 차단 저장" }).click();
   // 예약과 겹치면 서버가 거절하고, 사유와 시간은 그대로 남아 다시 고칠 수 있다.
-  await expect(page.getByRole("alert").filter({ hasText: "이미 점유된 시간" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "선택한 시간은 사용할 수 없어요. 다른 시간을 선택해 주세요." })).toBeVisible();
   await expect(page.getByLabel("차단 사유")).toHaveValue(reason);
   await expect(page.getByLabel("시작 (서울 시간)")).toHaveValue(`${day}T10:30`);
   await expect(page.getByLabel("종료 (서울 시간)")).toHaveValue(`${day}T11:30`);
@@ -263,7 +263,7 @@ test("E2E-37 · 사업자 설정 화면은 모든 폭에서 넘치지 않고 키
   // 사이드바를 쓰는 화면에서도 일부만 보이는 안내 입력창까지 온전히 드러나야 한다.
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/dashboard/policy");
-  await page.getByLabel("입금 알리기 기한").focus();
+  await page.getByLabel("예약금 입금 및 알림 기한").focus();
   for (const label of ["취소 안내", "예약금 안내"]) {
     await page.keyboard.press(tab);
     const field = page.getByLabel(label, { exact: true });
@@ -274,8 +274,8 @@ test("E2E-37 · 사업자 설정 화면은 모든 폭에서 넘치지 않고 키
   // 입력 칸에서 Tab으로 이동하면 3px 초점 윤곽이 보이고 저장 버튼에 닿는다.
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/dashboard/policy");
-  await page.getByLabel("입금 알리기 기한").focus();
-  await expect(page.getByLabel("입금 알리기 기한")).toHaveCSS("outline-width", "3px");
+  await page.getByLabel("예약금 입금 및 알림 기한").focus();
+  await expect(page.getByLabel("예약금 입금 및 알림 기한")).toHaveCSS("outline-width", "3px");
   const save = page.getByRole("button", { name: "예약 정책 저장" });
   await page.getByLabel("예금주").focus();
   await page.keyboard.press(tab);

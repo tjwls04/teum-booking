@@ -71,7 +71,7 @@ test("E2E-05 · 고객 예약과 예약 완료 확인 (WEB-01·SEC-02 일부)", 
   // 전체 전화번호와 계좌·입금 안내는 예약금 없는 확인 화면에 나오지 않는다.
   await expect(page.getByText(customer.phone)).toHaveCount(0);
   await expect(page.getByText("입금 안내")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "예약 링크 복사" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "예약 확인 링크 복사" })).toBeVisible();
 
   // 토큰은 주소 fragment에만 있고 조회 요청은 Authorization 헤더로 보낸다. 완료된 진행 기록은 지운다.
   expect(page.url().split("#")[0]).not.toContain(token);
@@ -111,20 +111,22 @@ test("E2E-06 · 예약금 없는 예약의 자동 확정 (WEB-04 일부)", async
   await expect(owner).toHaveURL(new RegExp(`/dashboard/schedule/${booking.id}$`));
   await expect(owner.getByRole("heading", { level: 1, name: "예약 상세" })).toBeVisible();
   await expect(owner.getByText("0원 · 없음")).toBeVisible();
-  await expect(owner.getByText("예약금 기한")).toHaveCount(0);
+  await expect(owner.getByText("예약금 입금 및 알림 기한")).toHaveCount(0);
 
   // 고객 확인 링크는 계속 확정을 보여준다.
   await page.goto(confirmationUrl);
   await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
 });
 
-test("E2E-07 · 예약금 신고와 사업자 승인 (PAY-02·PAY-03 일부)", async ({ open, tenantA }) => {
+test("E2E-07 · 고객 입금 알림과 샵의 입금 확인 (PAY-02·PAY-03 일부)", async ({ open, tenantA }) => {
   const day = tenantA.claimDay();
   const page = await open();
   const { customer, confirmationUrl } = await bookAsCustomer(page, tenantA, { service: tenantA.paid, day, time: "15:00" });
 
   // 예약금이 있으면 확정하지 않고 입금 안내와 함께 시간을 확보한다.
-  await expect(page.getByRole("heading", { level: 1, name: "예약금 입금 대기" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "예약금을 입금해 주세요" })).toBeVisible();
+  await expect(page.getByText("이미 입금하셨다면 아래 버튼을 눌러 주세요.")).toBeVisible();
+  await expect(page.getByText("예약금 입금 및 알림 기한", { exact: true })).toBeVisible();
   await expect(page.getByText("E2E은행 000-000-000000")).toBeVisible();
   await expect(page.getByText("E2E 예금주")).toBeVisible();
   await expect(page.getByText("5,000원")).toBeVisible();
@@ -133,23 +135,30 @@ test("E2E-07 · 예약금 신고와 사업자 승인 (PAY-02·PAY-03 일부)", a
   expect(booking.deposit_due_at).not.toBeNull();
   expect(await slotsOf(booking.id)).toEqual(slotRun(day, "15:00", 3));
 
-  // 고객의 이체 신고는 입금 확인이 아니다. 확정되지 않고 시간은 유지된다.
+  // 고객 입금 알림은 입금 확인이 아니다. 확정되지 않고 시간은 유지된다.
   await page.getByRole("button", { name: "입금 알리기" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "샵에서 입금 확인 중" })).toBeVisible();
-  await expect(page.getByText("샵에 입금 소식을 전했어요.")).toBeVisible();
+  await expect(page.getByText("샵에 입금을 알렸어요.")).toBeVisible();
   await expect(page.getByRole("button", { name: "입금 알리기" })).toHaveCount(0);
-  expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "reported" });
+  await expect(page.getByText("이미 입금하셨다면 아래 버튼을 눌러 주세요.")).toHaveCount(0);
+  await expect(page.getByText("예약금 입금 및 알림 기한")).toHaveCount(0);
+  expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "reported", deposit_due_at: booking.deposit_due_at });
   expect(await eventTypes(booking.id)).toContain("deposit_reported");
   expect(await slotsOf(booking.id)).toEqual(slotRun(day, "15:00", 3));
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "샵에서 입금 확인 중" })).toBeVisible();
 
-  // 사업자는 신고된 건을 찾아 은행 확인 뒤 명시적으로 승인한다.
+  // 샵은 고객 입금 알림을 찾아 은행 내역을 확인한 뒤 저장한다.
   const owner = await open(tenantA.cookies);
+  await owner.goto(`/dashboard/schedule/${booking.id}`);
+  await expect(owner.getByText("예약금 입금 및 알림 기한 (기록)", { exact: true })).toBeVisible();
   await owner.goto("/dashboard/deposits?tab=reported");
-  await owner.getByRole("link", { name: new RegExp(customer.name) }).click();
+  const row = owner.getByRole("link", { name: new RegExp(customer.name) });
+  await expect(row).not.toContainText("예약금 입금 및 알림 기한");
+  await row.click();
+  await expect(owner.getByText("예약금 입금 및 알림 기한 (기록)", { exact: true })).toBeVisible();
   await expect(owner).toHaveURL(new RegExp(`/dashboard/deposits/${booking.id}$`));
-  await expect(owner.getByRole("definition").filter({ hasText: "고객이 입금을 알림" })).toBeVisible();
+  await expect(owner.getByRole("definition").filter({ hasText: "고객 입금 알림" })).toBeVisible();
   const approve = owner.locator("details").filter({ has: owner.locator("summary", { hasText: "입금 확인" }) });
   await approve.locator("summary").click();
   await expect(approve.getByLabel("실제 입금액 (원)")).toHaveValue("5000");
@@ -734,9 +743,9 @@ test("E2E-23 · 과입금과 수동 환불을 예약금과 구분해 표시 (PAY
   await confirm.getByLabel("처리 사유").fill("먼저 확인한 입금액");
   await confirm.getByRole("checkbox").check();
   await confirm.getByRole("button", { name: "입금 확인 저장" }).click();
-  await expect(detailValue("예약 당시 예약금")).toHaveText("5,000원");
-  await expect(detailValue("실제 입금액")).toHaveText("6,000원 · 차이 기록");
-  await expect(detailValue("과입금 차액")).toHaveText("1,000원");
+  await expect(detailValue("예약금 기준액")).toHaveText("5,000원");
+  await expect(detailValue("기록된 입금액")).toHaveText("6,000원 · 차이 기록");
+  await expect(detailValue("초과 입금액")).toHaveText("1,000원");
   expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "awaiting_transfer" });
   expect(await slotsOf(booking.id)).toEqual(slotRun(day, "10:00", 3));
 
@@ -746,14 +755,17 @@ test("E2E-23 · 과입금과 수동 환불을 예약금과 구분해 표시 (PAY
   const replacement = await seedBooking(tenantA, { service: tenantA.free, day, time: "10:00", name: "대체 예약" });
   await owner.goto(detailPath);
 
+  await expect(detailValue("입금 상태")).toHaveText("입금 미확인");
+  await expect(detailValue("환불액을 뺀 입금액")).toHaveCount(0);
+  await expect(detailValue("확인된 입금액")).toHaveCount(0);
   const receipt = await operation("종료된 예약의 입금 기록");
   await receipt.getByLabel("실제 입금액 (원)").fill("6500");
   await receipt.getByLabel("처리 사유").fill("은행 내역 다시 확인");
   await receipt.getByRole("checkbox").check();
   await receipt.getByRole("button", { name: "종료된 예약의 입금 기록 저장" }).click();
-  await expect(detailValue("예약 당시 예약금")).toHaveText("5,000원");
-  await expect(detailValue("실제 입금액")).toHaveText("6,500원");
-  await expect(detailValue("과입금 차액")).toHaveText("1,500원");
+  await expect(detailValue("예약금 기준액")).toHaveText("5,000원");
+  await expect(detailValue("확인된 입금액")).toHaveText("6,500원");
+  await expect(detailValue("초과 입금액")).toHaveText("1,500원");
   await expect(detailValue("추가 확인")).toHaveText("확인 필요");
 
   const refund = await operation("환불 기록");
@@ -764,13 +776,13 @@ test("E2E-23 · 과입금과 수동 환불을 예약금과 구분해 표시 (PAY
   await refund.getByRole("button", { name: "환불 기록 저장" }).click();
 
   await expect(detailValue("추가 확인")).toHaveText("처리 기록됨");
-  await expect(detailValue("예약 당시 예약금")).toHaveText("5,000원");
-  await expect(detailValue("실제 입금액")).toHaveText("6,500원");
-  await expect(detailValue("과입금 차액")).toHaveText("1,500원");
-  await expect(detailValue("확인액 − 기록한 환불액")).toHaveText("5,000원");
+  await expect(detailValue("예약금 기준액")).toHaveText("5,000원");
+  await expect(detailValue("확인된 입금액")).toHaveText("6,500원");
+  await expect(detailValue("초과 입금액")).toHaveText("1,500원");
+  await expect(detailValue("환불액을 뺀 입금액")).toHaveText("5,000원");
   await expect(history("입금액 차이 기록")).toContainText("6,000원");
   await expect(history("종료된 예약의 입금 확인")).toContainText("6,500원");
-  await expect(history("환불 기록")).toContainText("1,500원");
+  await expect(history("기록된 환불액")).toContainText("1,500원");
   expect(await bookingById(booking.id)).toMatchObject({ status: "cancelled", deposit_status: "verified", money_followup_status: "resolved_recorded" });
   expect(await slotsOf(booking.id)).toEqual([]);
   expect(await slotsOf(replacement)).toEqual(slotRun(day, "10:00", 3));

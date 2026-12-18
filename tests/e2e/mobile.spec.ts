@@ -22,7 +22,7 @@ async function expectMobileLayout(page: Page) {
   await expectNoHorizontalOverflow(page);
 }
 
-test("E2E-13 · 모바일 화면의 예약 → 이체 신고 → 사업자 승인 (MOB-01)", async ({ open, tenantA }) => {
+test("E2E-13 · 모바일 화면의 예약 → 입금 알리기 → 샵 입금 확인 (MOB-01)", async ({ open, tenantA }) => {
   const day = tenantA.claimDay();
   const customer = fakeCustomer();
   const page = await open();
@@ -38,7 +38,7 @@ test("E2E-13 · 모바일 화면의 예약 → 이체 신고 → 사업자 승�
 
   // 예약금이 있는 예약은 대기 상태이며 입금 안내가 한 화면 폭 안에 보인다.
   await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
-  await expect(page.getByRole("heading", { level: 1, name: "예약금 입금 대기" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "예약금을 입금해 주세요" })).toBeVisible();
   await expect(page.getByText("E2E은행 000-000-000000")).toBeVisible();
   await expectMobileLayout(page);
   const confirmationUrl = page.url();
@@ -54,7 +54,7 @@ test("E2E-13 · 모바일 화면의 예약 → 이체 신고 → 사업자 승�
   await expectMobileLayout(page);
   expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "reported" });
 
-  // 사업자도 모바일에서 같은 예약을 찾아 승인한다.
+  // 샵에서도 모바일로 같은 예약을 찾아 입금을 확인한다.
   const owner = await open(tenantA.cookies);
   await owner.goto("/dashboard/deposits?tab=reported");
   await expectMobileLayout(owner);
@@ -79,10 +79,10 @@ test("E2E-13 · 모바일 화면의 예약 → 이체 신고 → 사업자 승�
   await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
   await expectMobileLayout(page);
   await owner.reload();
-  await expect(owner.getByText("확인됨")).toBeVisible();
+  await expect(owner.getByText("입금 확인 완료", { exact: true })).toBeVisible();
 });
 
-test("E2E-18 WEB-07 · 입금 신고 후 취소 응답 유실과 링크 재확인", async ({ open, tenantA }) => {
+test("E2E-18 WEB-07 · 입금 알림 후 취소 응답 유실과 링크 재확인", async ({ open, tenantA }) => {
   const customer = fakeCustomer();
   const page = await open();
   await openBooking(page, tenantA);
@@ -118,7 +118,7 @@ test("E2E-18 WEB-07 · 입금 신고 후 취소 응답 유실과 링크 재확�
   expect(await eventTypes(booking.id)).toEqual(["created", "deposit_reported", "cancelled"]);
 });
 
-test("E2E-24 · 모바일 예약금 상세에서 예약 당시 예약금·실제 입금액·과입금 차액·환불 차감 후 금액 구분 (PAY-09~11)", async ({ open, tenantA }) => {
+test("E2E-24 · 모바일 예약금 상세에서 예약금 기준액·실제 입금액·초과 입금액·환불 차감 후 금액 구분 (PAY-09~11)", async ({ open, tenantA }) => {
   const page = await open();
   const { customer } = await bookAsCustomer(page, tenantA, { service: tenantA.paid, day: tenantA.claimDay(), time: "11:00" });
   const booking = await bookingOf(tenantA, customer.name);
@@ -146,8 +146,8 @@ test("E2E-24 · 모바일 예약금 상세에서 예약 당시 예약금·실제
   await confirm.getByLabel("실제 입금액 (원)").fill("6000");
   await confirm.getByLabel("처리 사유").fill("먼저 확인한 입금액");
   await save(confirm, "입금 확인 저장");
-  await expect(detailValue("실제 입금액")).toHaveText("6,000원 · 차이 기록");
-  await expect(detailValue("과입금 차액")).toHaveText("1,000원");
+  await expect(detailValue("기록된 입금액")).toHaveText("6,000원 · 차이 기록");
+  await expect(detailValue("초과 입금액")).toHaveText("1,000원");
   await expectMobileLayout(owner);
 
   await page.getByRole("button", { name: "예약 취소하기", exact: true }).click();
@@ -159,7 +159,7 @@ test("E2E-24 · 모바일 예약금 상세에서 예약 당시 예약금·실제
   await receipt.getByLabel("실제 입금액 (원)").fill("6500");
   await receipt.getByLabel("처리 사유").fill("은행 내역 다시 확인");
   await save(receipt, "종료된 예약의 입금 기록 저장");
-  await expect(detailValue("과입금 차액")).toHaveText("1,500원");
+  await expect(detailValue("초과 입금액")).toHaveText("1,500원");
 
   const refund = await operation("환불 기록");
   await refund.getByLabel("실제 환불 금액 (원)").fill("1500");
@@ -167,10 +167,10 @@ test("E2E-24 · 모바일 예약금 상세에서 예약 당시 예약금·실제
   await save(refund, "환불 기록 저장");
 
   await expect(detailValue("추가 확인")).toHaveText("처리 기록됨");
-  await expect(detailValue("예약 당시 예약금")).toHaveText("5,000원");
-  await expect(detailValue("실제 입금액")).toHaveText("6,500원");
-  await expect(detailValue("과입금 차액")).toHaveText("1,500원");
-  await expect(detailValue("확인액 − 기록한 환불액")).toHaveText("5,000원");
+  await expect(detailValue("예약금 기준액")).toHaveText("5,000원");
+  await expect(detailValue("확인된 입금액")).toHaveText("6,500원");
+  await expect(detailValue("초과 입금액")).toHaveText("1,500원");
+  await expect(detailValue("환불액을 뺀 입금액")).toHaveText("5,000원");
   await expectMobileLayout(owner);
   expect(await bookingById(booking.id)).toMatchObject({ status: "cancelled", deposit_status: "verified", money_followup_status: "resolved_recorded" });
   expect(await slotsOf(booking.id)).toEqual([]);
@@ -228,7 +228,7 @@ test("E2E-32 · 모바일 수동 예약의 시술별 금액과 등록 예정 상
   const service = owner.getByRole("combobox", { name: "시술", exact: true });
   const summary = owner.getByRole("status");
   for (const [name, total, deposit, status] of [
-    [tenantA.paid.name, "30,000원", "5,000원", "입금 대기"],
+    [tenantA.paid.name, "30,000원", "5,000원", "입금 알림 대기"],
     [tenantA.free.name, "30,000원", "0원", "확정"],
   ] as const) {
     await service.selectOption({ label: name });

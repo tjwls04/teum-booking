@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { seoulDateTime, won } from "../../../../lib/booking/types";
-import { type DepositDetail, depositLabels, moneyEventLabels } from "../../../../lib/dashboard/deposits";
+import { type DepositDetail, depositDeadlineLabel, depositStatusLabel, moneyEventLabels } from "../../../../lib/dashboard/deposits";
 import { statusLabels } from "../../../../lib/dashboard/schedule";
 import { requireShop } from "../../../../lib/dashboard/server";
 import { isUuid } from "../../../../lib/dashboard/settings";
@@ -42,7 +42,7 @@ function DepositOperation({ shop, booking, operation }: {
             min={1} max={operation === "refund" ? booking.refundable_krw : 2_147_483_647} step={1} required />
         )}
         <Field name="reason" label="처리 사유" maxLength={200} required={operation !== "confirm"}
-          hint={operation === "confirm" ? "은행에서 확인한 입금 합계를 입력해 주세요. 예약금과 다르면 사유와 차이가 기록되고, 예약은 입금 확인을 기다려요." : "은행 계좌번호나 고객 연락처는 적지 마세요."} />
+          hint={operation === "confirm" ? "은행에서 확인한 입금 합계를 입력해 주세요. 예약금과 다르면 사유를 입력해 주세요. 차액이 기록되고 예약은 확정되지 않습니다." : "은행 계좌번호나 고객 연락처는 적지 마세요."} />
         <label className={styles.acknowledge}>
           <input type="checkbox" name="checked" value="yes" required />
           <span>{acknowledgment}</span>
@@ -93,18 +93,18 @@ export default async function DepositDetails({ params, searchParams }: PageProps
             <div><dt>시술</dt><dd>{booking.service_name}</dd></div>
             <div><dt>방문</dt><dd>{seoulDateTime(booking.starts_at)}</dd></div>
             <div><dt>예약 상태</dt><dd className="state" data-state={booking.status}>{statusLabels[booking.status]}</dd></div>
-            <div><dt>입금 상태</dt><dd className="state" data-state={booking.deposit_status}>{depositLabels[booking.deposit_status]}</dd></div>
-            <div><dt>예약 당시 예약금</dt><dd>{won(booking.deposit_krw)}</dd></div>
+            <div><dt>입금 상태</dt><dd className="state" data-state={booking.deposit_status}>{depositStatusLabel(booking)}</dd></div>
+            <div><dt>예약금 기준액</dt><dd>{won(booking.deposit_krw)}</dd></div>
             {actualAmount != null && (
-              <div><dt>실제 입금액</dt><dd>{won(actualAmount)}{!verified && " · 차이 기록"}</dd></div>
+              <div><dt>{verified ? "확인된 입금액" : "기록된 입금액"}</dt><dd>{won(actualAmount)}{!verified && " · 차이 기록"}</dd></div>
             )}
             {actualAmount != null && actualAmount > booking.deposit_krw && (
-              <div><dt>과입금 차액</dt><dd>{won(actualAmount - booking.deposit_krw)}</dd></div>
+              <div><dt>초과 입금액</dt><dd>{won(actualAmount - booking.deposit_krw)}</dd></div>
             )}
-            {booking.deposit_due_at && <div><dt>입금 알림 기한</dt><dd>{seoulDateTime(booking.deposit_due_at)}</dd></div>}
+            {booking.deposit_due_at && <div><dt>{depositDeadlineLabel(booking)}</dt><dd>{seoulDateTime(booking.deposit_due_at)}</dd></div>}
             {review && <div><dt>추가 확인</dt><dd>확인 필요</dd></div>}
             {booking.money_followup_status === "resolved_recorded" && <div><dt>추가 확인</dt><dd>처리 기록됨</dd></div>}
-            {closed && <div><dt>확인액 − 기록한 환불액</dt><dd>{won(booking.refundable_krw)}</dd></div>}
+            {closed && verified && <div><dt>환불액을 뺀 입금액</dt><dd>{won(booking.refundable_krw)}</dd></div>}
           </dl>
         </div>
         <div className={styles.detailSide}>

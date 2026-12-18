@@ -337,7 +337,7 @@ describe("create 입력", () => {
   });
 });
 
-// SEC-02: 확인·신고는 토큰 해시로만 조회한다.
+// SEC-02: 예약 확인·입금 알림은 토큰 해시로만 조회한다.
 describe("confirm / report", () => {
   it.each([
     ["confirm", false],

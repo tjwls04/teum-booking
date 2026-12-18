@@ -85,7 +85,7 @@ describe("bookingTerms", () => {
     ["시술 시간", {}, { duration: 45 }],
     ["준비 시간", {}, { buffer: 30 }],
     ["예약금 안내", { depositPolicy: "다른 안내" }, {}],
-    ["입금 신고 기한", { reportMinutes: 30 }, {}],
+    ["예약금 입금 및 알림 기한", { reportMinutes: 30 }, {}],
     ["직접 취소 마감", { cancellationMinutes: 120 }, {}],
     ["취소 안내", { cancellationPolicy: "당일 취소 불가" }, {}],
   ])("%s이 바뀌면 달라진다", (_name, catalogChange, serviceChange) => {

@@ -74,7 +74,7 @@ test("E2E-33 · 사업자 메뉴의 화면 전환과 키보드 접근", async ({
   await dialog.getByRole("link", { name: "예약 정책" }).click();
   await expect(page).toHaveURL(/\/dashboard\/policy$/);
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.getByLabel("입금 알리기 기한").focus();
+  await page.getByLabel("예약금 입금 및 알림 기한").focus();
   for (const label of ["취소 안내", "예약금 안내"]) {
     await page.keyboard.press(tab);
     const field = page.getByLabel(label, { exact: true });

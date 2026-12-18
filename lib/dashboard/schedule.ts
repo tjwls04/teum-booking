@@ -1,6 +1,6 @@
 export const statusLabels = {
   confirmed: "확정",
-  pending_deposit: "예약금 대기",
+  pending_deposit: "확정 대기",
   completed: "완료",
   no_show: "노쇼",
   cancelled: "취소",

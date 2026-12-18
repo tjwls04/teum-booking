@@ -11,11 +11,11 @@ import { isUuid, type SettingsState } from "../../../lib/dashboard/settings";
 const inputError = { error: "입력값을 확인해 주세요. 시간은 서울 기준 15분 단위예요." };
 const errors: Record<string, string> = {
   r6_input: inputError.error,
-  r6_time: "이미 점유된 시간이거나 영업시간·휴식·예약 가능 기간 조건을 충족하지 않아요.",
+  r6_time: "선택한 시간은 사용할 수 없어요. 다른 시간을 선택해 주세요.",
   r6_state: "현재 예약 상태나 시작 시각에서는 이 작업을 할 수 없어요.",
   r6_key: "이미 처리된 요청과 내용이 달라요. 화면을 다시 열어 결과를 확인해 주세요.",
   r6_stale: "예약 또는 설정이 변경됐어요. 새로고침한 뒤 다시 확인해 주세요.",
-  r6_deadline: "기존 예약금 기한보다 앞선 시간으로 변경할 수 없어요.",
+  r6_deadline: "예약금 입금 및 알림 기한 이후의 시간을 선택해 주세요.",
   r6_deposit: "이 시술은 예약금 안내와 계좌가 필요해요. 예약 정책을 확인해 주세요.",
   r6_missing: "이 일정을 변경할 권한이 없어요.",
   r4_owner: "이 샵의 일정을 변경할 권한이 없어요.",

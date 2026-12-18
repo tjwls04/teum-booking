@@ -95,8 +95,8 @@ describe("registerPush", () => {
     vi.stubEnv("VAPID_PRIVATE_KEY", undefined);
     vi.stubEnv("VAPID_SUBJECT", undefined);
     const { p256dh, auth } = syntheticSubscription();
-    const message = "지원하는 브라우저에서 푸시 구독을 다시 확인해 주세요.";
-    expect(await registerPush(endpoint, p256dh, auth)).toBe(message); // VAPID 없음
+    const message = "기기 알림 정보를 확인하지 못했어요. 새로고침한 뒤 다시 연결해 주세요.";
+    expect(await registerPush(endpoint, p256dh, auth)).toBe("기기 알림은 아직 사용할 수 없어요."); // VAPID 없음
     configureVapid();
     expect(await registerPush("https://evil.example/x", p256dh, auth)).toBe(message);
     expect(await registerPush(endpoint, "bad", auth)).toBe(message);

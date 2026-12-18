@@ -41,6 +41,9 @@ test("E2E-38 · 고객 예약 · 연말 날짜 범위와 오전·오후, 단계 
   await expect(page.locator('[aria-current="step"]')).toContainText("예약 확인");
   const summary = page.getByRole("region", { name: "예약 내용" });
   await expect(summary).toContainText("1월 5일");
+  await expect(page.getByText("예약을 신청하면 입금 계좌를 안내해 드려요.")).toBeVisible();
+  await expect(page.getByText("예약 신청 후 60분 이내에 예약금을 입금하고 ‘입금 알리기’를 눌러 주세요. 예약 시작 시간이 더 빠르면 시작 전에 두 가지를 모두 마쳐 주세요.")).toBeVisible();
+  await expect(page.getByText("샵에서 입금을 확인하면 예약이 확정돼요.")).toBeVisible();
   await expect(summary).toContainText("12:00");
   await expect(summary.locator("dt").allTextContents()).resolves.toEqual(["총 시술 금액", "입금할 예약금"]);
   await expect(summary.locator("dd").allTextContents()).resolves.toEqual(["30,000원", "5,000원"]);
@@ -108,7 +111,7 @@ test("E2E-39 · 모바일 고객 예약 · 하단 요약과 오류, 응답 유�
   expect(requests).toHaveLength(2);
 });
 
-test("E2E-40 · 이체 안내는 입금 전만 표시하고 취소 뒤 이미 보낸 금액의 신고는 유지", async ({ page }) => {
+test("E2E-40 · 입금 안내는 알림 대기 중에만 표시하고 취소·만료 뒤에도 이미 입금한 내역 알리기 유지", async ({ page }) => {
   const data = {
     shopName: catalog.name, serviceName: "테스트", startsAt: "2027-01-05T12:00:00+09:00", deposit: 5000,
     price: 30000, depositPolicy: catalog.depositPolicy, phoneLast4: "0000", followup: "none",
@@ -121,12 +124,14 @@ test("E2E-40 · 이체 안내는 입금 전만 표시하고 취소 뒤 이미 �
   } }));
   await page.goto(`/booking-confirmation#${"a".repeat(64)}`);
   await expect(page.getByText(catalog.depositPolicy)).toBeVisible();
-  for (const [value, title] of [["confirmed", "예약 확정"], ["cancelled", "예약 취소"]]) {
+  for (const [value, title] of [["confirmed", "예약 확정"], ["expired", "예약 만료"], ["cancelled", "예약 취소"]]) {
     status = value;
     await button(page, "예약 상태 다시 확인").click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await expect(page.getByText(catalog.depositPolicy)).toHaveCount(0);
     await expect(button(page, "입금 알리기")).toHaveCount(0);
+    await expect(page.getByText("이미 입금하셨다면 아래 버튼을 눌러 주세요.")).toHaveCount(0);
+    if (value === "expired") await expect(button(page, "이미 입금한 내역 알리기")).toBeVisible();
     await expect(page.getByText(/시험은행/)).toHaveCount(0);
   }
   await expect(button(page, "이미 입금한 내역 알리기")).toBeVisible();

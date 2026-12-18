@@ -31,8 +31,9 @@ export async function setPushEnabled(_state: string | null, form: FormData) {
 }
 
 export async function registerPush(endpoint: string | undefined, p256dh: string | undefined, auth: string | undefined) {
-  if (!vapidConfig() || !validPushEndpoint(endpoint) || !validSubscriptionKeys(p256dh, auth)) {
-    return "지원하는 브라우저에서 푸시 구독을 다시 확인해 주세요.";
+  if (!vapidConfig()) return "기기 알림은 아직 사용할 수 없어요.";
+  if (!validPushEndpoint(endpoint) || !validSubscriptionKeys(p256dh, auth)) {
+    return "기기 알림 정보를 확인하지 못했어요. 새로고침한 뒤 다시 연결해 주세요.";
   }
   const { supabase, shop } = await requireShop();
   const { error } = await supabase.rpc("r8_register", { p_shop: shop.id, p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth });

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { seoulClock, seoulDateTime, won } from "../../../../lib/booking/types";
-import { depositLabels, moneyEventLabels } from "../../../../lib/dashboard/deposits";
+import { depositDeadlineLabel, depositStatusLabel, moneyEventLabels } from "../../../../lib/dashboard/deposits";
 import { type BookingDetail, seoulDay, statusLabels } from "../../../../lib/dashboard/schedule";
 import { requireShop } from "../../../../lib/dashboard/server";
 import { isUuid } from "../../../../lib/dashboard/settings";
@@ -15,7 +15,7 @@ import { changeBooking } from "../actions";
 
 const eventLabels: Record<string, string> = {
   created: "예약 생성", rescheduled: "시간 변경", cancelled: "취소", expired: "만료",
-  completed: "시술 완료", no_show: "노쇼", deposit_reported: "고객이 입금을 알림", deposit_reported_late: "예약 종료 후 고객이 입금을 알림",
+  completed: "시술 완료", no_show: "노쇼", deposit_reported: "고객 입금 알림", deposit_reported_late: "예약 종료 후 고객 입금 알림",
   corrected_to_completed: "상태 정정 · 노쇼 → 완료",
   corrected_to_no_show: "상태 정정 · 완료 → 노쇼",
 };
@@ -60,9 +60,9 @@ export default async function DetailPage({ params, searchParams }: PageProps<"/d
     ["시술·준비", `${booking.duration_minutes}분 · ${booking.buffer_minutes}분`],
     ["예약 방식", booking.source === "online" ? "온라인" : "수동"],
     ["총 금액", won(booking.price_krw)],
-    ["예약금", `${won(booking.deposit_krw)} · ${depositLabels[booking.deposit_status]}`],
+    ["예약금", `${won(booking.deposit_krw)} · ${depositStatusLabel(booking)}`],
   ];
-  if (booking.deposit_due_at) fields.push(["예약금 기한", seoulDateTime(booking.deposit_due_at)]);
+  if (booking.deposit_due_at) fields.push([depositDeadlineLabel(booking), seoulDateTime(booking.deposit_due_at)]);
   if (booking.money_followup_status === "review_needed") fields.push(["입금·환불 추가 확인", "확인 필요"]);
   if (booking.money_followup_status === "resolved_recorded") fields.push(["입금·환불 추가 확인", "처리 기록됨"]);
 

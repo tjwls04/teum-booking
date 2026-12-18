@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./support/fixtures";
-import { bookingsOf, createTenant, eventTypes, seedBooking, slotsOf } from "./support/tenant";
+import { bookingById, bookingsOf, createTenant, eventTypes, seedBooking, slotsOf } from "./support/tenant";
 import {
   bookAsCustomer, bookingOf, expectNoHorizontalOverflow, fakeCustomer, fillCustomer, openBooking, pickSlot, slotRun, submitButton,
 } from "./support/ui";
@@ -62,7 +62,7 @@ for (const [field, value, recover] of [
 
       await consent.check();
       await submitButton(page, tenantA.paid).click();
-      await expect(page.getByRole("heading", { name: "예약금 입금 대기", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "예약금을 입금해 주세요", level: 1 })).toBeVisible();
       await expect(page.getByText(value, { exact: false })).toBeVisible();
       const booking = await bookingOf(tenantA, customer.name);
       expect(await slotsOf(booking.id)).toEqual(slotRun(day, "11:00", 3));
@@ -76,7 +76,7 @@ for (const [field, value, recover] of [
   });
 }
 
-test("E2E-29 · 대시보드의 입금 확인 대기 건에서 신고 목록 열기", async ({ open }, { workerIndex }) => {
+test("E2E-29 · 샵 홈에서 확인할 입금 목록 열기", async ({ open }, { workerIndex }) => {
   const tenantA = await createTenant(`reported-owner-${workerIndex}`);
   const tenantB = await createTenant(`reported-outsider-${workerIndex}`);
   const day = tenantA.claimDay();
@@ -105,7 +105,7 @@ test("E2E-29 · 대시보드의 입금 확인 대기 건에서 신고 목록 열
   await expect(owner.getByRole("link", { name: "확인할 입금 1", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByRole("link", { name: new RegExp(customer.name) })).toBeVisible();
   await expect(owner.getByRole("link", { name: new RegExp(waiting.name) })).toHaveCount(0);
-  await owner.getByRole("link", { name: "입금 대기 1", exact: true }).click();
+  await owner.getByRole("link", { name: "입금 알림 대기 1", exact: true }).click();
   await expect(owner.getByRole("link", { name: new RegExp(waiting.name) })).toBeVisible();
 });
 
@@ -124,7 +124,7 @@ for (const [width, height] of [[320, 640], [360, 800], [412, 915], [1440, 900]])
     const summary = owner.getByRole("status");
 
     for (const [name, total, deposit, status] of [
-      [longName, "1,200,000원", "850,000원", "입금 대기"],
+      [longName, "1,200,000원", "850,000원", "입금 알림 대기"],
       [tenantA.free.name, "30,000원", "0원", "확정"],
     ] as const) {
       await service.selectOption({ label: name });
@@ -147,3 +147,38 @@ for (const [width, height] of [[320, 640], [360, 800], [412, 915], [1440, 900]])
     }
   });
 }
+
+test("E2E-52 · 취소 후 뒤늦은 입금 알림과 샵의 입금 확인을 구분한다", async ({ open, tenantA }) => {
+  const customer = await open();
+  const day = tenantA.claimDay();
+  const { customer: input } = await bookAsCustomer(customer, tenantA, {
+    service: tenantA.paid, day, time: "11:00",
+  });
+  const booking = await bookingOf(tenantA, input.name);
+  await customer.getByRole("button", { name: "예약 취소하기" }).click();
+  await customer.getByRole("button", { name: "취소 확정" }).click();
+  await expect(customer.getByRole("heading", { level: 1, name: "예약 취소" })).toBeVisible();
+  expect(await slotsOf(booking.id)).toEqual([]);
+
+  const replacement = await seedBooking(tenantA, { service: tenantA.free, day, time: "11:00", name: "교체 예약" });
+  const before = await bookingById(replacement);
+  expect(before).toMatchObject({ status: "confirmed", deposit_status: "not_required", money_followup_status: "none" });
+  const slots = slotRun(day, "11:00", 3);
+  expect(await slotsOf(replacement)).toEqual(slots);
+
+  await customer.getByRole("button", { name: "이미 입금한 내역 알리기" }).click();
+  await expect(customer.getByText("예약은 종료됐어요. 입금 내역은 샵에 문의해 주세요.")).toBeVisible();
+  await expect(customer.getByRole("button", { name: "이미 입금한 내역 알리기" })).toHaveCount(0);
+  const owner = await open(tenantA.cookies);
+  await owner.goto(`/dashboard/deposits/${booking.id}`);
+  await expect(owner.getByRole("definition").filter({ hasText: "예약 종료 후 고객 입금 알림" })).toBeVisible();
+  await expect(owner.getByText("확인된 입금액")).toHaveCount(0);
+  await expect(owner.getByText("입금 알림 대기")).toHaveCount(0);
+  expect(await bookingById(booking.id)).toMatchObject({
+    status: "cancelled", deposit_status: "awaiting_transfer", money_followup_status: "review_needed",
+  });
+  expect(await bookingById(replacement)).toEqual(before);
+  expect(await slotsOf(replacement)).toEqual(slots);
+  expect(await eventTypes(booking.id)).toContain("deposit_reported_late");
+  expect(await slotsOf(booking.id)).toEqual([]);
+});

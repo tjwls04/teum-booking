@@ -373,16 +373,18 @@ export function BookingForm({ slug }: { slug: string }) {
                         {service.deposit > 0 && (
                           <>
                             <h3>예약금 안내</h3>
-                            <p>신청 후 계좌를 안내해 드려요. 신청 후 {catalog.reportMinutes}분 안에, 늦어도 예약 시작 전까지 입금하고 알려 주세요. 샵에서 입금을 확인하면 예약이 확정돼요.</p>
+                            <p>예약을 신청하면 입금 계좌를 안내해 드려요.</p>
+                            <p>예약 신청 후 {catalog.reportMinutes}분 이내에 예약금을 입금하고 ‘입금 알리기’를 눌러 주세요. 예약 시작 시간이 더 빠르면 시작 전에 두 가지를 모두 마쳐 주세요.</p>
+                            <p>샵에서 입금을 확인하면 예약이 확정돼요.</p>
                             <p className="whitespace-pre-wrap text-muted">{catalog.depositPolicy}</p>
                           </>
                         )}
                         {service.deposit === 0 && <p>예약금 없이 바로 확정돼요.</p>}
                         <h3>취소 안내</h3>
                         <p className="text-muted">
-                          {service.deposit > 0 && "입금 대기 중에는 예약 시작 전까지 직접 취소할 수 있어요. "}
+                          {service.deposit > 0 && catalog.cancellationMinutes > 0 && "확정 전에는 예약 시작 전까지 직접 취소할 수 있어요. "}
                           {catalog.cancellationMinutes === 0
-                            ? "확정 예약은 시작 전까지 직접 취소할 수 있어요."
+                            ? "예약 시작 전까지 직접 취소할 수 있어요."
                             : `확정 예약은 시작 ${catalog.cancellationMinutes}분 전부터 직접 취소할 수 없어요.`}
                         </p>
                         {catalog.cancellationPolicy && <p className="whitespace-pre-wrap text-muted">{catalog.cancellationPolicy}</p>}
