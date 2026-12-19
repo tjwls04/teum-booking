@@ -2,8 +2,15 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { localDockerEnv } from "./local-docker.mjs";
 
+let isolated;
+export function selectLookupStack(project, port, id) {
+  if (isolated || !/^teum-find-[0-9a-f]{24}$/.test(project) || !Number.isInteger(port)
+    || port < 1024 || port > 65535 || !/^[a-f0-9]{64}$/.test(id)) throw new Error("격리 스택 확인 실패");
+  isolated = { project, port, id };
+}
+
 export function localTestDb() {
-  const project = "teum-booking-local-test";
+  const project = isolated?.project ?? "teum-booking-local-test";
   const container = `supabase_db_${project}`;
 
   if (process.argv.length !== 2) {
@@ -39,11 +46,11 @@ export function localTestDb() {
   const bindings = JSON.parse(ports || "null");
   if (
     !/^[a-f0-9]{64}$/.test(id) ||
-    label !== project ||
+    label !== project || (isolated && isolated.id !== id) ||
     running !== "true" ||
     !Array.isArray(bindings) ||
     !bindings.length ||
-    !bindings.every(({ HostIp, HostPort }) => ["127.0.0.1", "::1"].includes(HostIp) && HostPort === "54322")
+    !bindings.every(({ HostIp, HostPort }) => ["127.0.0.1", "::1"].includes(HostIp) && HostPort === String(isolated?.port ?? 54322))
   ) {
     console.error("로컬 프로젝트 또는 DB 루프백 포트가 일치하지 않습니다.");
     process.exit(1);
@@ -93,5 +100,5 @@ export function localTestDb() {
   }
   console.log(`${container} · PostgreSQL ${version.stdout.trim()}`);
 
-  return { env, psql, psqlArgs };
+  return { env, psql, psqlArgs, isolated: Boolean(isolated) };
 }

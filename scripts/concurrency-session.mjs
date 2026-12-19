@@ -6,12 +6,13 @@ import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { localTestDb } from "./local-test-db.mjs";
 
-const { env, psqlArgs, psql } = localTestDb();
+const { env, psqlArgs, psql, isolated } = localTestDb();
 const versions = psql("select version from supabase_migrations.schema_migrations order by version;");
 assert.ok(
   versions.status === 0 &&
     versions.stdout.trim() === [2, 4, 5, 6, 7, 8, 9].map((n) => `202611270${n}0000`)
-      .concat("20261217010000", "20261217020000", "20261217030000", "20261217040000").join("\n"),
+      .concat("20261217010000", "20261217020000", "20261217030000", "20261217040000",
+        "20261219010000", "20261219020000", "20261219030000").join("\n"),
   "시험 DB 마이그레이션 확인 필요",
 );
 
@@ -148,7 +149,15 @@ export async function until(probe, message, ms = 5000) {
   throw new Error(message);
 }
 
-export async function scenario(body) {
+const emptyLookup = `select not exists(select from lookup_private.send_budgets)
+  and not exists(select from lookup_private.rate_limits) and not exists(select from lookup_private.tickets)
+  and not exists(select from lookup_private.sessions) and not exists(select from lookup_private.session_bookings)
+  and not exists(select from lookup_private.send_attempts) and not exists(select from lookup_private.requests)
+  and not exists(select from lookup_private.flows) and not (select sending_enabled from lookup_private.send_control)`;
+
+export async function scenario(body, lookup = false) {
+  if (lookup) assert.ok(isolated, "예약 찾기는 실행기 전용 DB가 필요합니다");
+  let ownsLookup = false;
   assert.ok(!interrupted, "실행 중단");
   const ids = Object.fromEntries([..."abuvnmfgy"].map((k) => [k, randomUUID()]));
   const [fixtures, assertions, cleanup] = templates.map((sql) =>
@@ -164,6 +173,11 @@ export async function scenario(body) {
   let bodyError;
   try {
     await admin.open();
+    if (lookup) {
+      assert.equal(await query(emptyLookup), "t", "기존 인증 데이터 발견");
+      ownsLookup = true;
+      await query("update lookup_private.send_control set sending_enabled=true");
+    }
     const day = await query(fixtures);
     assert.ok(/^\d{4}-\d\d-\d\d$/.test(day));
     const time = (hour) => `'${day} ${hour}:00+09'::timestamptz`;
@@ -310,6 +324,11 @@ export async function scenario(body) {
       "시험 세션 잔존",
       30000,
     );
+    if (ownsLookup) {
+      await janitor.query("set teum.isolated_lookup='owned'");
+      await janitor.query(readFileSync(new URL("../supabase/verify/concurrency/lookup_cleanup.sql", import.meta.url), "utf8"));
+      assert.equal(await janitor.query(emptyLookup), "t", "인증·예산 잔존");
+    }
     assert.equal(await janitor.query(cleanup), "0", "시험 데이터 잔존");
   } catch (error) {
     cleanupErrors.push(error);

@@ -84,6 +84,8 @@ jobs:
             echo "::error title=concurrency-failure::$(grep -E '✖|not ok|Error|expected|actual|message|timed out|시험|확인' "$RUNNER_TEMP/concurrency.log" | head -40 | tr '\n' ' ' | cut -c1-3500)"
           fi
           exit "$status"
+      - name: Booking lookup SQL and concurrency on a disposable PostgreSQL stack
+        run: npm run test:db:lookup
       - name: Diagnose DB test failure
         # Re-runs the read-only SQL regression (every file rolls back) and publishes its
         # non-secret output plus port bindings as an annotation, readable without log access.

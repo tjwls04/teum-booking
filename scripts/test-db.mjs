@@ -12,7 +12,8 @@ const files = [
   "customer_cancel.sql",
   "owner_status_correction.sql",
 ];
-const { psql } = localTestDb();
+const { psql, isolated } = localTestDb();
+if (isolated) files.push("lookup_eligibility.sql","lookup_security_cleanup.sql","lookup_admission.sql","lookup_access.sql");
 
 // Never relay query results, dynamic error details, SQL text, or Docker stderr.
 function failureReason(result, sql) {
@@ -40,7 +41,8 @@ function failureReason(result, sql) {
 }
 
 function verify(file) {
-  const sql = readFileSync(new URL(`../supabase/verify/${file}`, import.meta.url), "utf8");
+  const sql = readFileSync(new URL(`../supabase/verify/${file}`, import.meta.url), "utf8").replace("-- LOOKUP_FIXTURE", () =>
+    readFileSync(new URL("../supabase/verify/lookup_fixture.sql", import.meta.url), "utf8"));
   const end = sql.match(/\nrollback;\s*select '([^']+ checks passed)' as result;\s*$/i);
   if (
     !/^(?:--[^\n]*\n|\s)*begin;\s/i.test(sql) || !end ||
