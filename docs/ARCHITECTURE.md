@@ -241,3 +241,37 @@ DB 소유자만 `lookup_private.cleanup(job)`을 호출한다. 아래 종류별�
 | budgets | 서울 일별 90일, 개인 식별 정보 없는 월별 12개월. 현재 구간 보존 |
 
 J 전 승인된 DB에서 R7과 다른 고유 작업명으로 종류별 매분 정리와 서울 자정 이후 매일 `lookup_private.reconcile()` 대조를 등록·확인한다. 전일 등 보관 중인 일별 승인 수와 결과를 재조회하며 집계값을 다시 더하지 않는다. 작업 결과를 읽어 승인 수와 시도 수, 미결 건, 오류와 마지막 성공 시각·잔존량을 감시할 주체가 필요하다. I에서 장애와 반복 실행을 점검하고 J 운영 준비에서 경보·등록·결과 대조를 실증한다. 실패 시 경보 후 원인을 해소하고 같은 작업을 잔존량이 줄 때까지 재실행한다. 정리 지연 시 실제 삭제는 목표보다 늦을 수 있다. 원장 보존 정책은 별개다. 이번 구현은 Cron 등록이나 실제 감시를 수행하지 않았다.
+
+## 11. S7-9E 인증 서버와 F 인계
+
+2026-12-20. [Route Handler](../app/api/booking-lookup/[operation]/route.ts)와 [서버 모듈](../lib/booking-lookup/)은 10절의 7개 RPC 중 revoke를 제외한 6개를 사용한다. 기존 SQL·서비스 권한·고객 개인 링크는 유지한다. 운영과 일반 개발 환경에서는 비활성이다.
+
+### HTTP 계약
+
+`/api/booking-lookup/[operation]`은 명시적으로 허용한 동일 출처의 POST, UTF-8 JSON 객체 4KiB 이하, 작업별 필드만 받는다. 모든 작업은 `X-Lookup-Tab`에 32바이트 난수의 소문자 hex를 요구한다. `verify` 전에는 별도 32바이트 난수를 같은 탭에 확보해 `X-Lookup-Context`로 보낸다. 헤더나 요청 본문을 URL에 복사하지 않는다.
+
+| 작업 | 입력 | 결과 |
+| --- | --- | --- |
+| prepare | 최초 `slug`, 재전송 준비는 `slug, flow, generation` | 200 및 `flow, generation, requestKey`. 해당 slug의 shops.id만 확인한다. OTP·티켓·비용 기록 없음 |
+| request / resend | `slug, name, phone, requestKey` | admit_ip 커밋 후 request. 공통 202와 `status, flow, generation, expiresAt, resendAt, message`. 원래 DB issued 기준 180초·60초 |
+| verify | `slug, name, phone, flow, generation, code` | admit_ip → 샵 확인 → challenge 비교 → verify. 성공은 200 및 `{"status":"verified"}`와 세션 쿠키 |
+| abandon | `flow` | abandon_flow로 인증 전 흐름만 종료하고 204. 이미 종료됐거나 증명이 다른 경우도 같은 응답 |
+
+준비 시 `__Host-teum-lookup-browser`에 32바이트 브라우저 난수를 보관한다. 수명은 24시간이고 인증 성공 시 같은 값을 유지한다. 탭 구분값과 흐름 UUID를 결합한 증명은 같은 흐름에서 유지한다. 최초 두 탭의 쿠키 설정이 경쟁하면 다른 쿠키에 묶인 준비 키는 승인 전에 거절된다. 이때만 해당 탭에서 다시 준비한다. 준비 응답 유실은 발송 없이 다시 준비할 수 있다.
+
+요청키는 새 요청 UUID·서버 발급 밀리초·흐름 UUID·세대·샵 UUID와 이 값들 및 slug·브라우저·탭에 대한 서명으로 구성한다. 최초는 세대 1, 재전송은 현재 세대 + 1이다. 24시간부터 거절한다. 승인 결과 불명 시 원래 키와 원래 내용으로 확인하고 입력이 사라졌으면 다시 받는다. 재시도에는 attempt가 없어 추가 발송이 없다. 거절 시 기존 세대를 유지한다. DB에 원래 세대가 남아 있는지 고객 입력만으로 판단하지 않는다.
+
+인증 전 요청·재전송과 정상 형식의 검증 실패에는 공통 300ms 하한을 둔다. 잘못된 형식·오답은 400, 인입 증명 거절은 403, 비활성은 404, 제한·재전송 거절은 429, 전역 중지 또는 처리 불명은 503이다. 개별 공급자 결과와 내부 상태는 전달하지 않는다. `locked`는 정확한 차단 종료 시각을 반환하지 않아 30분 뒤 새 인증을 안내한다.
+
+### 서버 증명과 후속 동작
+
+- 독립적인 `BOOKING_LOOKUP_OTP_SECRET`과 `BOOKING_LOOKUP_IDENTITY_SECRET`은 패딩 없는 Base64URL 난수 32~96바이트이며 버전은 `BOOKING_LOOKUP_OTP_VERSION`과 `BOOKING_LOOKUP_IDENTITY_VERSION` 설정으로 대조한다. `crypto.ts`의 mac은 용도 문자열과 버전을 먼저 넣고 UTF-8은 4바이트 길이, 정수는 Big Endian 4바이트, UUID는 16바이트, OTP는 ASCII 6바이트로 처리한다. 모든 bytea는 실제 32바이트를 `\x`와 hex로 전달한다.
+- `lookup_admit_ip`의 40001과 `lookup_request`의 retry·40001만 최초 포함 최대 세 번 시도한다. 후자는 동일 티켓·코드·지문을 유지한다. 모든 RPC에 SDK 재시도를 끄고 전용 DB origin을 고정한다. 정상 오답은 독립 난수 후보로 소비 RPC를 호출한다. 비교 또는 커밋 성공을 확인할 수 없으면 쿠키를 발급하지 않는다.
+- `after()`는 코드 없는 접수와 재시도에도 등록한다. 신규 attempt에만 실행 환경·기한 확인 → claim_send → 서울 날짜·기한 재검사 → 단일 POST → finish_send를 수행한다. 고정 단문은 국내 수신자 한 명에만 허용한다. 202와 유효한 접수 ID는 accepted, 미접수가 명시된 401·429는 rejected, 이외는 uncertain이다. 응답 불명·처리 중단 후 자동 재전송이나 예산 복원은 없다.
+- `__Host-teum-lookup`은 32바이트 세션 난수의 hex다. 두 쿠키는 Secure·HttpOnly·SameSite=Strict·Path=/이며 Domain이 없다. F는 `sessionValues`에 디코딩한 원문을 전달해 token 해시·binding을 재계산하고 탭 문맥의 원문 바이트를 SHA-256으로 해시한다. DB 성공 시각부터 고정 30분이 최종 권한 기준이다. 쿠키 Max-Age는 1800초이므로 응답 지연만큼 더 남을 수 있다. 목록에서 남은 시간을 확인하고 연장하지 않는다. 검증 본문 유실 시 F의 list로만 복구한다. 쿠키나 문맥이 없으면 재인증한다.
+
+### 실행 환경
+
+`test:lookup`에서만 앱·API·공급자의 서로 다른 127.0.0.1 포트, 전용 프로젝트, 테스트 표식, 실행별 비밀, 서명된 단일 IP와 시각, 요청 Host·Origin·Fetch Metadata를 함께 검사한다. 준비 요청은 메모리에서 IP별 분당 12회, 분당 최대 1,024개 IP로 제한한다. IPv4 매핑은 IPv4와 공유하며 IPv6는 /64로 묶는다. DB의 기존 요청·비용 제한은 유지한다.
+
+모의 서버는 별도 프로세스에서 서명된 준비 확인과 전송만 받는다. 앱에 기록 조회 API가 없다. 시험 자료는 실행기 IPC 메모리에서만 대조한다. 루프백 전송은 리다이렉트·재시도 없이 2초로 제한한다. 승인·실행권·통신 사이에는 프로세스 중단과 경합 가능성이 남는다. Render의 프록시 신뢰 경계, 실제 SENS 처리, 운영 정리·감시는 검증 전이다.

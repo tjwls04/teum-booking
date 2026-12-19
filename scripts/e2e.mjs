@@ -8,11 +8,14 @@ import { fileURLToPath } from "node:url";
 import { localTestDb } from "./local-test-db.mjs";
 
 // npm run test:e2e [-- <Playwright 인수>]
-// 이미 실행 중인 전용 로컬 Supabase(npm run db:start)와 이번 실행에서 새로 빌드·시작한 Next.js만 사용한다.
-// 스택을 시작·초기화·종료하지 않는다. 키는 출력하지 않고 앱 서버와 Playwright 프로세스 환경으로만 전달한다.
+// 기본 모드는 기존 전용 로컬 스택을 유지한다. --isolated는 실행별 별도 스택·앱·출력 경로를 사용한다.
 const root = fileURLToPath(new URL("../", import.meta.url));
 const passthrough = process.argv.splice(2);
-const logFile = join(root, "test-results/e2e-server.log");
+const dedicated = passthrough[0] === "--isolated";
+if (dedicated) passthrough.shift();
+const stack = dedicated ? await (await import("./disposable-stack.mjs")).startStack(true) : null;
+const app = stack?.app ?? root;
+const logFile = join(app, "test-results/e2e-server.log");
 const emailDomain = "example.test";
 
 function fail(message) {
@@ -64,7 +67,7 @@ function loopbackUrl(value, name) {
   return url.origin;
 }
 
-const status = localKeys();
+const status = stack?.values ?? localKeys();
 const apiUrl = loopbackUrl(status.API_URL, "로컬 API 주소");
 const mailUrl = loopbackUrl(status.MAILPIT_URL, "로컬 메일함 주소");
 const publishableKey = status.PUBLISHABLE_KEY;
@@ -186,7 +189,7 @@ const port = await freePort();
 const baseUrl = `http://127.0.0.1:${port}`;
 // .env.local 등 환경 파일이 앱 설정을 덮어쓰지 못하도록 앱이 읽는 설정 9개를 모두 명시한다.
 const appEnv = {
-  ...process.env,
+  ...(dedicated ? { PATH: process.env.PATH, HOME: process.env.HOME } : process.env),
   NEXT_PUBLIC_SUPABASE_URL: apiUrl,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
   SUPABASE_SECRET_KEY: secretKey,
@@ -197,6 +200,7 @@ const appEnv = {
   VAPID_PRIVATE_KEY: "",
   VAPID_SUBJECT: "",
   NOTIFICATION_WORKER_KEY: "",
+  BOOKING_LOOKUP_TARGET: "",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 delete appEnv.NODE_ENV;
@@ -208,24 +212,26 @@ try {
   if (stale && stale.users + stale.shops > 0) console.log(`2시간 넘은 이전 E2E 잔여 데이터 정리: 계정 ${stale.users}, 샵 ${stale.shops}, 예약 ${stale.bookings}`);
 
   console.log("Next.js 빌드(로컬 Supabase 연결 설정)");
-  const nextBin = join(root, "node_modules/.bin/next");
-  const built = await run(nextBin, ["build"], { cwd: root, env: appEnv });
+  const nextBin = join(app, "node_modules/.bin/next");
+  const built = await run(nextBin, ["build"], { cwd: app, env: appEnv });
   if (built !== 0) throw new Error("빌드 실패");
   if (interrupted) throw new Error("중단됨");
 
-  mkdirSync(join(root, "test-results"), { recursive: true });
+  mkdirSync(join(app, "test-results"), { recursive: true });
   const log = createWriteStream(logFile);
-  server = spawn(nextBin, ["start", "-p", String(port), "-H", "127.0.0.1"], { cwd: root, env: appEnv, stdio: ["ignore", "pipe", "pipe"] });
+  server = spawn(nextBin, ["start", "-p", String(port), "-H", "127.0.0.1"], { cwd: app, env: appEnv, stdio: ["ignore", "pipe", "pipe"] });
   children.add(server);
+  if (dedicated) process.once("exit", () => { if (server.exitCode === null) server.kill("SIGKILL"); });
   server.stdout.pipe(log, { end: false });
   server.stderr.pipe(log, { end: false });
   if (!(await waitForHealth(`${baseUrl}/api/health`, server))) throw new Error("Next.js 서버가 시작되지 않았습니다.");
 
   console.log(`E2E 실행 ${runId} · ${baseUrl} · 로컬 Supabase ${apiUrl}`);
-  exitCode = await run(join(root, "node_modules/.bin/playwright"), ["test", ...passthrough], {
+  exitCode = await run(join(root, "node_modules/.bin/playwright"), ["test", ...passthrough, ...(dedicated ? ["--output", join(app, "test-results/e2e")] : [])], {
     cwd: root,
     env: {
       ...process.env,
+      E2E_DB_TARGET: JSON.stringify({ ...db.target, runId, api: apiUrl, mail: mailUrl }),
       E2E_BASE_URL: baseUrl,
       E2E_API_URL: apiUrl,
       E2E_MAIL_URL: mailUrl,

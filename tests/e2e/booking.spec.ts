@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { isUuid } from "../../lib/dashboard/settings";
-import { localTestDb } from "../../scripts/local-test-db.mjs";
+import { workerTestDb } from "../../scripts/local-test-db.mjs";
 import { expect, test } from "./support/fixtures";
 import { bookingById, bookingsOf, createTenant, eventTypes, runId, seedBooking, setCancellationPolicy, slotsOf } from "./support/tenant";
 import {
@@ -238,7 +238,7 @@ test("E2E-22 · 예약 상세에서 완료와 노쇼 정정 (OWN-08)", async ({ 
   if (!isUuid(bookingId) || !isUuid(tenantA.shopId) || !/^[a-f0-9]{8}$/.test(runId)) {
     throw new Error("정정 예약 시험 데이터의 식별자가 잘못됐어요.");
   }
-  const past = localTestDb().psql(`
+  const past = workerTestDb(runId).psql(`
     begin;
     with fixture as (
       select b.id,b.shop_id,b.starts_at - timestamptz '2026-01-05 10:00+09' as shift

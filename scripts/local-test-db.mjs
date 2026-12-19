@@ -100,5 +100,19 @@ export function localTestDb() {
   }
   console.log(`${container} · PostgreSQL ${version.stdout.trim()}`);
 
-  return { env, psql, psqlArgs, isolated: Boolean(isolated) };
+  return { env, psql, psqlArgs, isolated: Boolean(isolated), target: { project, port: isolated?.port ?? 54322, id } };
+}
+
+// Playwright workers are separate processes. Refuse a missing target even in default mode.
+export function workerTestDb(runId) {
+  const target = JSON.parse(process.env.E2E_DB_TARGET ?? "null");
+  if (!target || target.runId !== runId || !/^[0-9a-f]{8}$/.test(runId) ||
+    target.api !== process.env.E2E_API_URL || target.mail !== process.env.E2E_MAIL_URL ||
+    !/^[a-f0-9]{64}$/.test(target.id)) throw new Error("E2E DB 실행 정보 불일치");
+  if (target.project !== "teum-booking-local-test") {
+    selectLookupStack(target.project, target.port, target.id);
+  } else if (target.port !== 54322 || isolated) throw new Error("E2E DB 포트 불일치");
+  const db = localTestDb();
+  if (db.target.id !== target.id) throw new Error("E2E DB 교체 감지");
+  return db;
 }

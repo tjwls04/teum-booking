@@ -20,6 +20,8 @@
     "lint": "biome lint --error-on-warnings .",
     "test:unit": "vitest run",
     "test:unit:tz": "TZ=UTC vitest run && TZ=Asia/Seoul vitest run",
+    "test:lookup": "node scripts/lookup-integration.mjs",
+    "test:e2e:isolated": "node scripts/e2e.mjs --isolated",
     "test:e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {

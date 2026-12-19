@@ -5,14 +5,15 @@ import { isIP } from "node:net";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseConfig } from "../supabase/config";
 
-export function bookingClient() {
+export function bookingClient(pinnedOrigin?: string) {
   const { url } = getSupabaseConfig();
+  if (pinnedOrigin && url !== `${pinnedOrigin}/`) throw new Error("예약 서버 대상이 일치하지 않습니다.");
   const key = process.env.SUPABASE_SECRET_KEY?.trim();
   if (!key?.startsWith("sb_secret_")) throw new Error("예약 서버 설정을 확인해 주세요.");
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: {
-      fetch: (input, init) => fetch(input, { ...init, cache: "no-store", signal: AbortSignal.timeout(8000) }),
+      fetch: (input, init) => fetch(input, { ...init, ...(pinnedOrigin ? { redirect: "error" as const } : {}), cache: "no-store", signal: AbortSignal.timeout(8000) }),
     },
   });
 }
