@@ -12,7 +12,7 @@ function version(s: string | undefined) {
 }
 
 // No production provider in E. The runner creates fresh independent keys and pins both listeners.
-export function configuration() {
+export function lookupSettings() {
   if (
     process.env.RENDER ||
     process.env.VERCEL ||
@@ -38,7 +38,11 @@ export function configuration() {
     !apiPort ||
     !smsPort ||
     new Set([apiPort, smsPort, Number(new URL(origin).port)]).size !== 3 ||
-    !runner ||
+    !runner
+  )
+    return null;
+  // Distinguish an isolated runner with broken credentials from an unrecognised deployment.
+  if (
     !otp ||
     !identity ||
     !iv ||
@@ -46,11 +50,20 @@ export function configuration() {
     runner.equals(otp) ||
     runner.equals(identity) ||
     otp.equals(identity) ||
-    getSupabaseConfig().url !== `http://127.0.0.1:${apiPort}/` ||
     !process.env.SUPABASE_SECRET_KEY?.startsWith("sb_secret_")
   )
-    return null;
+    return "unavailable" as const;
+  try {
+    if (getSupabaseConfig().url !== `http://127.0.0.1:${apiPort}/`) return "unavailable" as const;
+  } catch {
+    return "unavailable" as const;
+  }
   return { origin, project, smsPort, apiPort, runner, otp, identity, iv, ov };
+}
+
+export function configuration() {
+  const settings = lookupSettings();
+  return settings === "unavailable" ? null : settings;
 }
 export type Config = NonNullable<ReturnType<typeof configuration>>;
 

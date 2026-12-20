@@ -112,7 +112,7 @@ test("FIND-12 · 같은 OTP 동시 소비", () =>
     const b = await booking(db);
     await approve(db, b);
     const result = await db.race([{ sql: await verify(db, b) }, { sql: await verify(db, b, 70) }]);
-    assert.deepEqual(result.sort(), ["invalid", "verified"]);
+    assert.deepEqual(result.sort(), ["restart", "verified"]);
     await db.expect("select count(*)=1 from lookup_private.sessions");
     await db.expect("select count(*)=1 from lookup_private.session_bookings");
     await db.check();
@@ -127,7 +127,7 @@ for (const resendFirst of [true, false]) {
       const resend = { sql: status(await ask(db, b, 2)) },
         check = { sql: await verify(db, b) };
       const results = await db.ordered(...(resendFirst ? [resend, check] : [check, resend]));
-      assert.deepEqual(results, [resendFirst ? "accepted" : "verified", "invalid"]);
+      assert.deepEqual(results, [resendFirst ? "accepted" : "verified", resendFirst ? "restart" : "invalid"]);
       await db.expect(`select count(*)=${resendFirst ? 0 : 1} from lookup_private.sessions`);
       await db.expect(`select count(*)=${resendFirst ? 2 : 1} from lookup_private.send_attempts`);
       if (resendFirst) {
@@ -279,10 +279,14 @@ test("FIND-65 · 다른 브라우저의 실코드 오답 5회와 발송 승인",
     values(6,${h(b.number)},1800,'epoch',array_fill(clock_timestamp(),array[4]),clock_timestamp()+interval '30 minutes')`);
     const second = { ...b, key: randomUUID(), flow: randomUUID() };
     const sql = status((await ask(db, second)).replace(h(41), h(999)));
-    assert.equal(await first.query(wrong), "locked");
+    assert.equal(await first.query(wrong), "invalid");
     next.start(sql);
     await db.blocked(first, [next]);
     await first.query("commit");
-    assert.equal(await next.finish(), "limited");
+    assert.equal(await next.finish(), "accepted");
+    await db.expect("select blocked_until>now() and cardinality(failures)=5 from lookup_private.rate_limits where kind=6");
+    await db.expect(`select failed_count=1 from lookup_private.flows where id='${b.flow}'`);
+    await db.expect(`select code_hmac is null from lookup_private.flows where id='${second.flow}'`);
+    await db.expect("select sum(used)=2 from lookup_private.send_budgets");
     await db.expect("select count(*)=1 from lookup_private.send_attempts");
   }));

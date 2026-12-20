@@ -26,6 +26,7 @@ export async function suite({
   records,
   mode,
   boot,
+  keyVersion,
   stop,
   markers,
   sms,
@@ -118,6 +119,65 @@ export async function suite({
     return record.code;
   };
   await reset();
+  // A locked flow, a new flow on its blocked number, a key conflict and a stale server version.
+  const originalFlow = await prepare();
+  const receipt = await ask(originalFlow);
+  const initialCode = await sent();
+  const conflict = await ask(originalFlow, false);
+  for (let i = 1; i <= 5; i++)
+    check((await verify(originalFlow, wrong(initialCode))).status === (i === 5 ? 429 : 400));
+  const blocked = await prepare();
+  const masked = await ask(blocked);
+  const closed = await ask(await prepare(originalFlow.h, originalFlow));
+  check(JSON.stringify((await ask(blocked)).body) === JSON.stringify(masked.body));
+  const decoyError = await verify(blocked, initialCode);
+  age();
+  // One real admission + blocked initial + closed resend + blocked resend. Simulate the next 10-min bucket.
+  query("delete from rate_limits where kind=3 and seconds=600");
+  const maskedNext = await prepare(blocked.h, blocked);
+  const nextReceipt = await ask(maskedNext);
+  check(nextReceipt.status === 202 && nextReceipt.body.generation === 2 && nextReceipt.size === receipt.size);
+  check(query(`select code_hmac is null and failed_count=1 from flows where id='${blocked.flow}'`) === "t");
+  check(JSON.stringify((await ask(maskedNext)).body) === JSON.stringify(nextReceipt.body));
+  await keyVersion(0);
+  const configError = await ask(blocked);
+  await keyVersion(2);
+  const outage = await ask(blocked);
+  await boot();
+  console.log(
+    "R-01 새 흐름 / R-02 지문·종료 / R-04 버전",
+    masked.status,
+    conflict.status,
+    closed.status,
+    outage.status,
+  );
+  check(
+    masked.status === 202 &&
+      receipt.status === 202 &&
+      masked.size === receipt.size &&
+      masked.body.message === receipt.body.message,
+  );
+  for (const response of [conflict, closed]) {
+    check(
+      response.status === 400 &&
+        response.body.status === "restart" &&
+        response.body.message === "인증을 처음부터 다시 시작해 주세요.",
+    );
+  }
+  check(
+    outage.status === 503 &&
+      outage.body.status === "unavailable" &&
+      outage.body.message === "현재 인증 서비스를 이용할 수 없어요. 잠시 후 다시 시도해 주세요.",
+  );
+  check(configError.status === 503 && JSON.stringify(configError.body) === JSON.stringify(outage.body));
+  check(records.length === 1 && budget() === 2 && count("send_attempts") === 1);
+  check(count("sessions") === 0 && count("session_bookings") === 0);
+  query("update rate_limits set blocked_until=now()-interval '1 second',failures='{}' where kind=6");
+  const recoveredFlow = await prepare();
+  check((await ask(recoveredFlow)).status === 202);
+  const recovered = await sent(2);
+  check((await verify(recoveredFlow, recovered)).status === 200);
+  await reset();
   const bad = headers();
   check((await post("prepare", { slug }, { ...bad, origin: "https://example.invalid" })).status === 403);
   check((await post("prepare", { slug }, { ...bad, "x-fixture-address": "::1, ::2" })).status === 403);
@@ -136,7 +196,7 @@ export async function suite({
   await until(() => state() === "accepted");
   const retry = await ask(p);
   check(retry.status === 202 && JSON.stringify(result.body) === JSON.stringify(retry.body));
-  check((await ask(p, false)).status === 429 && budget() === 2 && records.length === 1);
+  check((await ask(p, false)).status === 400 && budget() === 2 && records.length === 1);
   check((await verify(p, wrong(code))).status === 400 && query("select failed_count from flows") === "1");
   const both = await Promise.all([verify(p, code), verify(p, code)]);
   check(
@@ -176,15 +236,23 @@ export async function suite({
   for (let n = 0; n < 5; n++) {
     const user = n % 2 ? other : shared;
     const r = await verify(user, wrong(n % 2 ? c2 : c1));
-    check(r.status === (n === 4 ? 429 : 400));
+    check(r.status === 400 && r.body.status === "invalid");
   }
-  check((await verify(other, c2)).status === 429 && count("sessions") === 0);
+  const blockEnd = () => query("select blocked_until from rate_limits where kind=6");
+  const end = blockEnd();
+  const denied = await verify(other, c2);
+  check(denied.status === 400 && denied.body.status === "invalid" && !denied.headers["set-cookie"]);
+  check(end && end === blockEnd() && count("sessions") === 0 && count("session_bookings") === 0);
   check(query("select max(failed_count) from flows") === "3");
   await reset();
   const lockedIp = await prepare({ ...headers(), "x-fixture-address": "2001:db8::1" });
   for (let n = 0; n < 6; n++) {
     lockedIp.h["x-fixture-address"] = `2001:db8::${n + 1}`;
-    check((await ask(lockedIp, false)).status === (n === 5 ? 429 : 202));
+    const response = await ask(lockedIp, false);
+    check(
+      response.status === (n === 5 ? 429 : 202) &&
+        response.body.status === (n === 5 ? "limited" : "accepted"),
+    );
   }
   lockedIp.h["x-fixture-address"] = "2001:db8:0:1::1";
   check((await ask(lockedIp, false)).status === 202);
@@ -200,14 +268,16 @@ export async function suite({
   await until(() => state() === "accepted");
   check(budget() === 2 && records.length === 1);
   const early = await prepare(parallel.h, parallel);
-  check((await ask(early)).status === 429);
+  const tooSoon = await ask(early);
+  check(tooSoon.status === 429 && tooSoon.body.status === "limited");
   for (let n = 0; n < 4; n++) check((await verify(parallel, wrong(old))).status === 400);
   age();
   const resend = await prepare(parallel.h, parallel);
   check((await ask(resend)).status === 202);
   const fresh = await sent(2);
   check(query("select failed_count=4 and generation=2 from flows") === "t");
-  check((await verify(parallel, old)).status === 400);
+  const stale = await verify(parallel, old);
+  check(stale.status === 400 && stale.body.status === "restart");
   check((await verify(resend, wrong(fresh))).status === 429);
   check((await verify(resend, fresh)).status === 429 && count("sessions") === 0);
   check(query("select cardinality(failures)=5 and blocked_until>now() from rate_limits where kind=6") === "t");
@@ -223,6 +293,14 @@ export async function suite({
       fake.h,
     );
     check(v.status === (i === 4 ? 429 : 400));
+    if (!i) {
+      for (const other of [decoyError, denied])
+        check(
+          other.status === v.status &&
+            other.size === v.size &&
+            JSON.stringify(other.body) === JSON.stringify(v.body),
+        );
+    }
   }
   check(
     records.length === 0 &&
@@ -230,6 +308,10 @@ export async function suite({
       count("sessions") === 0 &&
       query("select cardinality(failures) from rate_limits where kind=6") === "0",
   );
+  const fakeClosed = await ask(await prepare(fake.h, fake), false);
+  check(fakeClosed.status === 400 && JSON.stringify(fakeClosed.body) === JSON.stringify(closed.body));
+  const fakeConflict = await ask(fake);
+  check(fakeConflict.status === 400 && JSON.stringify(fakeConflict.body) === JSON.stringify(conflict.body));
   check(query("select count(distinct kind) from rate_limits where kind in (1,3,4,5)") === "4");
   await reset();
   const owner = await prepare(),
@@ -438,12 +520,12 @@ export async function suite({
   age();
   const nextGen = await prepare(racing.h, racing);
   const [auth, issued] = await Promise.all([verify(racing, before), ask(nextGen)]);
-  check((auth.status === 200 && issued.status === 429) || (auth.status === 400 && issued.status === 202));
+  check((auth.status === 200 && issued.status === 400) || (auth.status === 400 && issued.status === 202));
   if (issued.status === 202) await until(() => records.length === 2 && state() === "accepted");
   check(count("sessions") === (auth.status === 200 ? 1 : 0));
   await reset();
   const size = result.size;
-  const groups = [[], [], [], []];
+  const groups = [[], [], [], [], [], []];
   for (let i = 0; i <= 20; i++) {
     const slow = i % 2 === 1;
     await mode(slow ? "delay" : "ok");
@@ -467,13 +549,26 @@ export async function suite({
       }
     }
     await until(() => state() === "accepted");
-    check(budget() === 2 && records.length === 1);
+    query(`insert into rate_limits(kind,subject,seconds,starts_at,blocked_until,ends_at)
+      select 6,phone_tag,1800,'epoch',now()+interval '30 minutes',now()+interval '30 minutes' from flows limit 1`);
+    const maskedSample = await ask(await prepare());
+    check(
+      maskedSample.status === 202 &&
+        maskedSample.size === size &&
+        maskedSample.body.message === result.body.message &&
+        maskedSample.body.generation === 1 &&
+        !maskedSample.headers["set-cookie"] &&
+        Object.keys(maskedSample.body).join() === Object.keys(result.body).join() &&
+        Date.parse(maskedSample.body.expiresAt) - Date.parse(maskedSample.body.resendAt) === 120000,
+    );
+    if (i) groups[4 + Number(slow)].push(maskedSample.ms);
+    check(budget() === 2 && records.length === 1 && count("send_attempts") === 1);
     await reset();
   }
   for (const [i, values] of groups.entries()) {
     values.sort((a, b) => a - b);
     console.log(
-      ["일반 미일치", "일반 일치", "지연 미일치", "지연 일치"][i],
+      ["일반 미일치", "일반 일치", "지연 미일치", "지연 일치", "일반 번호 차단", "지연 번호 차단"][i],
       "n",
       values.length,
       "bytes",
@@ -532,9 +627,14 @@ export async function suite({
   const obsolete = await sent();
   await until(() => state() === "accepted");
   query("update send_control set otp_version=otp_version+1");
-  check((await verify(rotate, obsolete)).status === 429 && count("sessions") === 0 && budget() === 2);
+  check((await verify(rotate, obsolete)).status === 503 && count("sessions") === 0 && budget() === 2);
   check(query("select code_hmac is null and closed_at is not null from flows") === "t");
   await reset();
+  query("update send_control set identity_version=2");
+  await keyVersion(2, 2);
+  const paused = await ask(await prepare());
+  check(paused.status === 503 && JSON.stringify(paused.body) === JSON.stringify(outage.body));
+  check(count("tickets") === 0 && count("send_attempts") === 0 && budget() === 0);
   sms.kill();
   await once(sms, "exit");
   check((await post("prepare", { slug }, headers())).status === 404 && count("tickets") === 0 && budget() === 0);

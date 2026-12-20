@@ -22,8 +22,8 @@ begin
     if answer is distinct from (case when i=5 then 'locked' else 'invalid' end)
       then raise exception 'FIND-58 decoy'; end if;
   end loop;
-  if pg_temp.verify(30,1,101,60,'가 A',99) is distinct from 'invalid'
-    or pg_temp.verify(30,1,101,60,'Other') is distinct from 'invalid'
+  if pg_temp.verify(30,1,101,60,'가 A',99) is distinct from 'restart'
+    or pg_temp.verify(30,1,101,60,'Other') is distinct from 'restart'
     or pg_temp.verify(30,1,0,60) is distinct from 'invalid'
   then raise exception 'FIND-65 proof'; end if;
 end $$;
@@ -36,7 +36,7 @@ end $$;
 set local role service_role;
 do $$ begin
   if pg_temp.verify(30,1,101,60) is distinct from 'verified'
-    or pg_temp.verify(30,1,101,70) is distinct from 'invalid' then raise exception 'FIND-12/13 consume'; end if;
+    or pg_temp.verify(30,1,101,70) is distinct from 'restart' then raise exception 'FIND-12/13 consume'; end if;
 end $$;
 reset role;
 select pg_temp.reserve(14);
@@ -90,7 +90,7 @@ do $$ declare until_t timestamptz; a jsonb; begin
   if pg_temp.ask(23,32,2)->>'status'<>'limited' then raise exception 'FIND-11 early resend'; end if;
   update lookup_private.flows set issued_at=clock_timestamp()-interval '61 seconds' where id=pg_temp.uid(32);
   a:=pg_temp.ask(24,32,2);
-  if not (a ? 'attempt') or pg_temp.verify(32,1,101,70)<>'invalid'
+  if not (a ? 'attempt') or pg_temp.verify(32,1,101,70)<>'restart'
     or pg_temp.verify(32,2,101,70)<>'locked' then raise exception 'FIND-10 resend reset'; end if;
   select blocked_until into strict until_t from lookup_private.rate_limits where kind=6;
   if until_t is null or pg_temp.verify(32,2,102,70)<>'locked'

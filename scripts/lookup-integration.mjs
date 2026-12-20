@@ -50,15 +50,15 @@ function track(child) {
   return child;
 }
 let log = "";
-function start(args, env) {
-  const child = track(spawn(next, args, { cwd: app, env, stdio: ["ignore", "pipe", "pipe"] }));
+function start(args, env, command = next) {
+  const child = track(spawn(command, args, { cwd: app, env, stdio: ["ignore", "pipe", "pipe"] }));
   for (const stream of [child.stdout, child.stderr])
     stream.on("data", (data) => {
       log += data;
     });
   return child;
 }
-const built = start(["build"], appEnv);
+const built = start(["run", "build"], appEnv, "npm");
 if ((await once(built, "exit"))[0] !== 0) throw Error("격리 빌드 실패");
 console.log("격리 Next.js 빌드 통과");
 const sms = track(
@@ -314,7 +314,11 @@ try {
     };
     for (let n = 0; n < 2; n++) {
       const answer = await api.rpc("lookup_verify", params).retry(false);
-      if (answer.error || answer.data !== "invalid" || sql("select count(*) from lookup_private.tickets") !== "0")
+      if (
+        answer.error ||
+        answer.data !== "restart" ||
+        sql("select count(*) from lookup_private.tickets") !== "0"
+      )
         throw Error("티켓 소비 오류");
     }
     return candidate.toString("hex");
@@ -329,6 +333,12 @@ try {
     records,
     mode: (mode) => ipc({ mode }, "set"),
     boot,
+    keyVersion: (otp, identity = 1) =>
+      boot({
+        ...env,
+        BOOKING_LOOKUP_OTP_VERSION: String(otp),
+        BOOKING_LOOKUP_IDENTITY_VERSION: String(identity),
+      }),
     stop,
     markers,
     sms,

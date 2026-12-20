@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { localDockerEnv } from "./local-docker.mjs";
 import { selectLookupStack } from "./local-test-db.mjs";
 
-export async function startStack(full = false) {
+export async function startStack(full = false, upgrade = false) {
   if (
     process.argv.length !== 2 ||
     Object.keys(process.env).some((k) =>
@@ -92,7 +92,13 @@ enabled = false
   )
     throw new Error("격리 설정 생성 실패");
   writeFileSync(join(dir, "config.toml"), config);
-  cpSync(join(root, "supabase/migrations"), join(dir, "migrations"), { recursive: true });
+  const review = "20261220010000_lookup_review.sql";
+  const source = join(root, "supabase/migrations");
+  const migrations = join(dir, "migrations");
+  cpSync(source, migrations, {
+    recursive: true,
+    filter: (path) => !upgrade || path !== join(source, review),
+  });
   console.log(`격리 ${project} · 127.0.0.1:${port}`);
   const net = docker(
     "network",
@@ -129,6 +135,12 @@ enabled = false
   }
   const id = docker("inspect", "--type", "container", "--format", "{{.Id}}", `supabase_db_${project}`);
   selectLookupStack(project, port, id);
+  if (upgrade) {
+    return () => {
+      cpSync(join(source, review), join(migrations, review));
+      if (cli("migration", "up", "--local").status !== 0) throw Error("격리 순차 적용 실패");
+    };
+  }
   if (!full) return;
   const status = cli("status", "-o", "env");
   if (status.status !== 0) throw new Error("격리 API 확인 실패");

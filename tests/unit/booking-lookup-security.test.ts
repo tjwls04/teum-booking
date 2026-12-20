@@ -4,6 +4,7 @@ import {
   allowPrepare,
   configuration,
   ingress,
+  lookupSettings,
   network,
   openKey,
   prepareKey,
@@ -44,6 +45,17 @@ it("FIND-53/69 표식 단독·키 재사용·배포·외부 목적지 거절", (
   config();
   vi.stubEnv("RENDER", "true");
   expect(configuration()).toBeNull();
+});
+it("FIND-69 격리 실행기의 키와 DB 설정 오류는 서비스 중지로 분류한다", () => {
+  config();
+  vi.stubEnv("BOOKING_LOOKUP_OTP_VERSION", "0");
+  expect(lookupSettings()).toBe("unavailable");
+  config();
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
+  expect(lookupSettings()).toBe("unavailable");
+  expect(configuration()).toBeNull();
+  vi.stubEnv("RENDER", "true");
+  expect(lookupSettings()).toBeNull();
 });
 it("FIND-59 IPv6 /64와 IPv4 매핑", () => {
   expect(network("2001:db8:0:0:1::1")).toEqual(network("2001:0db8::abcd"));

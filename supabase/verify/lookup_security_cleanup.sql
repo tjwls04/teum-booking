@@ -30,7 +30,9 @@ do $$ declare f record; total int:=0; begin
   for f in select oid,proname,prosecdef,proconfig,pronamespace='public'::regnamespace endpoint
     from pg_proc where pronamespace='lookup_private'::regnamespace
     or (pronamespace='public'::regnamespace and left(proname,7)='lookup_') loop
-    if has_function_privilege('anon',f.oid,'execute') or has_function_privilege('authenticated',f.oid,'execute')
+    if exists(select from pg_proc p, lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+      where p.oid=f.oid and acl.grantee=0 and acl.privilege_type='EXECUTE')
+      or has_function_privilege('anon',f.oid,'execute') or has_function_privilege('authenticated',f.oid,'execute')
       or has_function_privilege('service_role',f.oid,'execute')<>f.endpoint or f.prosecdef<>f.endpoint
       or ('search_path=""'=any(f.proconfig)) is not true then raise exception 'FIND-18 function grants'; end if;
     if f.endpoint then total:=total+1; end if;
@@ -97,12 +99,12 @@ reset role;
 update lookup_private.send_control set otp_version=2;
 do $$ begin
  if exists(select from lookup_private.flows where code_hmac is not null)
-   or public.lookup_admit_ip('request',pg_temp.h(90),1,1,pg_temp.uid(50),1,pg_temp.h(40)) is not null
+   or public.lookup_admit_ip('request',pg_temp.h(90),1,1,pg_temp.uid(50),1,pg_temp.h(40)) is distinct from '{"status":"unavailable"}'::jsonb
  then raise exception 'FIND-69 old OTP'; end if;
 end $$;
 update lookup_private.send_control set identity_version=2;
 do $$ begin
- if public.lookup_admit_ip('request',pg_temp.h(90),2,2,pg_temp.uid(50),1,pg_temp.h(40)) is not null
+ if public.lookup_admit_ip('request',pg_temp.h(90),2,2,pg_temp.uid(50),1,pg_temp.h(40)) is distinct from '{"status":"unavailable"}'::jsonb
    or (select sum(used) from lookup_private.send_budgets)<>4
  then raise exception 'FIND-69 rotation bypass'; end if;
 end $$;

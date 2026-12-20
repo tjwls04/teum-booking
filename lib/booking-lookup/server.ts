@@ -57,9 +57,15 @@ async function ticket(db: DB, c: Config, x: Input, op: "request" | "resend" | "v
     p_proof: browserArgs(c, x).p_proof,
   };
   const t = await admission(() => db.rpc("lookup_admit_ip", args).retry(false), false);
-  if (t === null) return null;
+  if (t === null) return { status: "limited" } as const;
+  if (t && typeof t === "object" && "status" in t && t.status === "unavailable")
+    return { status: "unavailable" } as const;
   if (!t || typeof t !== "object" || !("ticket" in t) || !uuid(t.ticket)) throw Error("티켓 오류");
-  return { id: t.ticket, challenge: "challenge" in t ? t.challenge : null };
+  return {
+    status: "admitted" as const,
+    id: t.ticket,
+    challenge: "challenge" in t ? t.challenge : null,
+  };
 }
 function customer(c: Config, x: Input, shop: string, ticket: string) {
   return {
@@ -75,7 +81,7 @@ function customer(c: Config, x: Input, shop: string, ticket: string) {
 
 export async function approve(db: DB, c: Config, x: Input & { id: string; shop: string }) {
   const t = await ticket(db, c, x, x.gen === 1 ? "request" : "resend");
-  if (!t) return { status: "limited" } as const;
+  if (t.status !== "admitted") return t;
   const code = newCode();
   const args = {
     ...customer(c, x, x.shop, t.id),
@@ -85,7 +91,9 @@ export async function approve(db: DB, c: Config, x: Input & { id: string; shop: 
   };
   const result = await admission(() => db.rpc("lookup_request", args).retry(false), true);
   if (!result || typeof result !== "object" || !("status" in result)) throw Error("승인 오류");
-  if (result.status === "limited" || result.status === "invalid") return { status: "limited" } as const;
+  if (result.status === "invalid") return { status: "restart" } as const;
+  if (result.status === "unavailable") return { status: "unavailable" } as const;
+  if (result.status === "limited") return { status: "limited" } as const;
   if (result.status === "stopped") return { status: "stopped" } as const;
   if (
     result.status !== "accepted" ||
@@ -110,9 +118,9 @@ export async function abandon(db: DB, c: Config, x: Pick<Input, "browser" | "tab
 
 export async function verify(db: DB, c: Config, x: Input & { code: string; context: Buffer }) {
   const t = await ticket(db, c, x, "verify");
-  if (!t) return { status: "limited" } as const;
+  if (t.status !== "admitted") return t;
   const shop = await shopId(db, x.slug);
-  if (!shop) return { status: "invalid" } as const;
+  if (!shop) return { status: "restart" } as const;
   const check = compareCode(t.id, t.challenge, codeMac(c.otp, c.ov, x.flow, x.gen, shop, x.code));
   const token = randomBytes(32);
   // A normal incorrect answer MUST reach lookup_verify and commit its failure count.
@@ -125,7 +133,9 @@ export async function verify(db: DB, c: Config, x: Input & { code: string; conte
     })
     .retry(false);
   if (error) throw Error("인증 결과 불명");
-  if (data === "invalid" || data === "locked") return { status: data as "invalid" | "locked" } as const;
+  const status: unknown = data;
+  if (status === "invalid" || status === "locked" || status === "restart" || status === "unavailable")
+    return { status } as const;
   if (data !== "verified" || !check.matched) throw Error("인증 결과 오류");
   return { status: "verified", token: token.toString("hex") } as const;
 }

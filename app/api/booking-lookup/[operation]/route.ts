@@ -5,7 +5,7 @@ import { validSlug } from "../../../../lib/booking/types";
 import { generation, hex32, identity, uuid } from "../../../../lib/booking-lookup/crypto";
 import {
   allowPrepare,
-  configuration,
+  lookupSettings,
   ingress,
   openKey,
   prepareKey,
@@ -23,6 +23,15 @@ function json(data: unknown, status = 200) {
 }
 const bad = () => json({ status: "invalid", message: "입력 정보를 다시 확인해 주세요." }, 400);
 const closed = () => json({ status: "unavailable" }, 404);
+const restart = () => json({ status: "restart", message: "인증을 처음부터 다시 시작해 주세요." }, 400);
+const unavailable = () =>
+  json(
+    {
+      status: "unavailable",
+      message: "현재 인증 서비스를 이용할 수 없어요. 잠시 후 다시 시도해 주세요.",
+    },
+    503,
+  );
 const limited = () => json({ status: "limited", message: "잠시 뒤 다시 시도해 주세요." }, 429);
 async function padded(start: number, response: NextResponse) {
   const ms = Math.ceil(300 - (performance.now() - start));
@@ -34,7 +43,8 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
   const { operation } = await params;
   if (!["prepare", "request", "resend", "verify", "abandon"].includes(operation)) return closed();
   try {
-    const c = configuration();
+    const c = lookupSettings();
+    if (c === "unavailable") return unavailable();
     if (!c) return closed();
     const ip = ingress(req, c);
     if (!ip) return json({ status: "forbidden" }, 403);
@@ -44,7 +54,7 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
     const fields = (...keys: string[]) =>
       Object.keys(body).length === keys.length && keys.every((k) => Object.hasOwn(body, k));
     const raw = req.cookies.get(browserCookie)?.value;
-    if ((raw !== undefined && !hex32(raw)) || (!raw && operation !== "prepare")) return bad();
+    if ((raw !== undefined && !hex32(raw)) || (!raw && operation !== "prepare")) return restart();
     const tab = Buffer.from(tabHex, "hex");
     const browser = raw ? Buffer.from(raw, "hex") : randomBytes(32);
     if (operation === "prepare" && !allowPrepare(ip)) return limited();
@@ -93,6 +103,8 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
       )
         return bad();
       const v = await verify(db, c, { ...common, flow, gen, code: body.code, context: Buffer.from(ctx, "hex") });
+      if (v.status === "restart") return padded(start, restart());
+      if (v.status === "unavailable") return padded(start, unavailable());
       if (v.status === "limited") return padded(start, limited());
       if (v.status === "locked")
         return padded(start, json({ status: "locked", message: "30분 후 새로 인증해 주세요." }, 429));
@@ -105,8 +117,10 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
     }
     if (!fields("slug", "name", "phone", "requestKey")) return bad();
     const key = openKey(c, browser, tab, slug, body.requestKey, operation === "resend");
-    if (!key) return bad();
+    if (!key) return padded(start, restart());
     const result = await approve(db, c, { ...common, ...key });
+    if (result.status === "restart") return padded(start, restart());
+    if (result.status === "unavailable") return padded(start, unavailable());
     if (result.status === "limited") return padded(start, limited());
     if (result.status === "stopped")
       return padded(
@@ -128,7 +142,8 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
         generation: key.gen,
         expiresAt: new Date(issued + 180000).toISOString(),
         resendAt: new Date(issued + 60000).toISOString(),
-        message: "입력하신 정보와 일치하는 예약이 있으면 인증번호를 보내드려요.",
+        message:
+          "입력하신 정보와 일치하는 예약이 있으면 인증번호를 보내드려요. 문자가 오지 않으면 이름과 휴대전화 번호를 확인해 주세요. 여러 번 시도하셨다면 30분 후 다시 시도하거나 샵에 문의해 주세요.",
       },
       202,
     );
