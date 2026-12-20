@@ -39,7 +39,27 @@ npm run db:stop
 
 첫 시작에 [마이그레이션](supabase/migrations)이 적용됩니다. 로컬 스택의 PostgreSQL은 `127.0.0.1:54322`의 `postgres` DB이며, API는 `http://127.0.0.1:54321`, Studio는 `http://127.0.0.1:54323`, 테스트 메일함은 `http://127.0.0.1:54324`에서 엽니다. 포트를 다른 로컬 스택이 사용 중이면 해당 스택을 종료한 뒤 시작합니다.
 
-스택이 실행 중일 때 `npm run db:reset`을 실행하면 **로컬 테스트 DB의 데이터가 삭제**되고 저장소의 마이그레이션이 다시 적용됩니다. 초기화 명령은 로컬 대상을 지정하고 추가 인수를 거부합니다. 세 명령 모두 설정과 마이그레이션만 복사한 임시 작업 디렉터리에서 실행합니다. Next.js의 기존 환경 설정은 별개입니다. [로컬 검증 결과](docs/WORKLOG.md#2026-12-11--s5-3-격리된-supabase-로컬-테스트-환경)
+### 기존 로컬 DB를 보존하며 갱신하기
+
+이 저장소 루트에서 설치된 CLI 3.6.0을 사용합니다. `migration list`와 `migration up`은 기본 대상이 로컬입니다. 아래 절차는 실행 중인 **본인 소유의 로컬 테스트 프로젝트**에만 사용합니다.
+
+1. `supabase/config.toml`의 `project_id`가 `teum-booking-local-test`이고 DB 포트가 `54322`인지 확인합니다. Docker 대상이 로컬이고 아래 컨테이너의 프로젝트 라벨과 포트가 일치해야 합니다. 게시 주소는 `127.0.0.1` 또는 `::1`만 허용합니다. `SUPABASE_STACK` 등 대상 재지정 설정이 있거나 다른 작업에서 사용하는 스택이면 중단합니다.
+2. 실행 중인 앱·테스트를 멈추고 필요한 데이터를 백업합니다. 아래 목록에서 DB 이력과 파일을 대조합니다. D+E에서 갱신할 때는 기존 14개가 `20261219030000`까지 일치하고 미적용 파일이 `20261220010000_lookup_review.sql` 하나인지 확인합니다. 다르면 적용 전에 이력 차이를 조사합니다.
+
+```sh
+docker inspect --format '{{index .Config.Labels "com.supabase.cli.project"}}' supabase_db_teum-booking-local-test
+docker port supabase_db_teum-booking-local-test 5432/tcp
+./node_modules/.bin/supabase migration list --local
+```
+
+3. [변경 SQL](supabase/migrations/20261220010000_lookup_review.sql)을 검토한 뒤 아래 명령으로 미적용분만 적용합니다. 다시 목록을 확인해 DB 이력 15개가 파일과 일치하는지 확인합니다. 원격 대상 옵션과 별도 DB URL은 사용하지 않습니다.
+
+```sh
+./node_modules/.bin/supabase migration up --local
+./node_modules/.bin/supabase migration list --local
+```
+
+**초기화는 별도 작업입니다.** 기존 데이터를 보존하는 갱신에는 필요하지 않습니다. 스택이 실행 중일 때 `npm run db:reset`을 실행하면 **로컬 테스트 DB의 데이터가 삭제**되고 저장소의 마이그레이션이 다시 적용됩니다. 초기화 명령은 로컬 대상을 지정하고 추가 인수를 거부합니다. `db:start`·`db:stop`·`db:reset`은 설정과 마이그레이션만 복사한 임시 작업 디렉터리에서 실행합니다. Next.js의 기존 환경 설정은 별개입니다. [로컬 검증 결과](docs/WORKLOG.md#2026-12-11--s5-3-격리된-supabase-로컬-테스트-환경)
 
 ### SQL 회귀 테스트
 
@@ -68,7 +88,7 @@ node --import ./scripts/lookup-test-stack.mjs scripts/db-concurrency.test.mjs
 node scripts/lookup-upgrade.mjs
 ```
 
-첫 명령은 실행마다 별도 Supabase PostgreSQL 17 프로젝트와 루프백 포트를 사용해 마이그레이션 15개, 기존 SQL 9개와 찾기 SQL 5개, 찾기 경합 26건을 검사합니다. 두 번째는 같은 격리 방식으로 SQL과 기존 경합 55건을 실행합니다. 세 번째는 별도 DB에 D+E까지 14개를 적용하고 합성 예약과 유효한 인증 흐름을 만든 뒤 `migration up --local`로 15번째 변경을 적용해 기존 데이터와 새 응답을 검사합니다. 일반 `test:db`는 기존 SQL 9개만 실행합니다. CI database 작업에도 찾기 전용 검사를 추가했습니다.
+첫 명령은 실행마다 별도 Supabase PostgreSQL 17 프로젝트와 루프백 포트를 사용해 마이그레이션 15개, 기존 SQL 9개와 찾기 SQL 5개, 찾기 경합 28건을 검사합니다. 두 번째는 같은 격리 방식으로 SQL과 기존 경합 55건을 실행합니다. 세 번째는 별도 DB에 D+E까지 14개를 적용하고 합성 예약과 유효한 인증 흐름을 만든 뒤 `migration up --local`로 15번째 변경을 적용해 기존 데이터와 새 응답, 신규 설치와 동일한 RPC 권한·RLS·ACL을 검사합니다. CI의 lookup 작업도 이 단계를 별도 PostgreSQL에서 끝내고 모의 SMS용 스택을 시작합니다. 일반 `test:db`는 기존 SQL 9개만 실행합니다. CI database 작업에도 찾기 전용 검사를 추가했습니다.
 
 실행기는 프로젝트 라벨·포트·컨테이너 ID를 대조하고 비어 있는 인증 테이블에서 사례를 직렬 실행합니다. 전역 제한과 예산은 실행기 소유 DB에서만 정리합니다. 끝나면 해당 프로젝트의 컨테이너·볼륨·네트워크 잔존을 검사합니다. 강제 종료 시 시작 로그의 무작위 `teum-find-` 프로젝트 ID와 실제 소유 자원을 대조하세요. [인수 기준별 검증](docs/TEST_PLAN.md#s7-9d-postgresql-검증)
 

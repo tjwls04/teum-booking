@@ -41,8 +41,11 @@ function failureReason(result, sql) {
 }
 
 function verify(file) {
-  const sql = readFileSync(new URL(`../supabase/verify/${file}`, import.meta.url), "utf8").replace("-- LOOKUP_FIXTURE", () =>
-    readFileSync(new URL("../supabase/verify/lookup_fixture.sql", import.meta.url), "utf8"));
+  const sql = readFileSync(new URL(`../supabase/verify/${file}`, import.meta.url), "utf8")
+    .replace("-- LOOKUP_FIXTURE", () =>
+      readFileSync(new URL("../supabase/verify/lookup_fixture.sql", import.meta.url), "utf8"))
+    .replace("-- LOOKUP_PERMISSIONS", () =>
+      readFileSync(new URL("../supabase/verify/lookup_permissions.sql", import.meta.url), "utf8"));
   const end = sql.match(/\nrollback;\s*select '([^']+ checks passed)' as result;\s*$/i);
   if (
     !/^(?:--[^\n]*\n|\s)*begin;\s/i.test(sql) || !end ||

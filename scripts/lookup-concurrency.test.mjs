@@ -290,3 +290,37 @@ test("FIND-65 · 다른 브라우저의 실코드 오답 5회와 발송 승인",
     await db.expect("select sum(used)=2 from lookup_private.send_budgets");
     await db.expect("select count(*)=1 from lookup_private.send_attempts");
   }));
+
+for (const claimFirst of [true, false]) {
+  test(`FIND-34/65 · 실행권과 번호 차단 경합 · ${claimFirst ? "실행권" : "5번째 오답"} 선행`, () =>
+    run(async (db) => {
+      // Distinct flows make the shared number row the point of contention.
+      const active = await booking(db);
+      const pending = { ...active, key: randomUUID(), flow: randomUUID() };
+      await approve(db, active);
+      await approve(db, pending);
+      const wrong = async () => (await verify(db, active)).replace(h(101), h(0));
+      for (let i = 0; i < 4; i++) assert.equal(await db.execute({ sql: await wrong() }), "invalid");
+      await db.expect(`select cardinality(failures)=4 and blocked_until is null
+        from lookup_private.rate_limits where kind=6 and subject=${h(active.number)}`);
+      const id = await db.query(`select id from lookup_private.send_attempts where flow_id='${pending.flow}'`);
+      const claim = { sql: `select public.lookup_claim_send('${id}','${pending.flow}',1) is not null` };
+      const fifth = { sql: await wrong() };
+      // ordered observes the wait through pg_blocking_pids before committing the leader.
+      const results = await db.ordered(...(claimFirst ? [claim, fifth] : [fifth, claim]));
+      assert.deepEqual(results, claimFirst ? ["t", "locked"] : ["locked", "f"]);
+      assert.equal(await db.execute(claim), "f");
+      await db.expect(`select state='${claimFirst ? "claimed" : "skipped"}' and (claim is not null)=${claimFirst}
+        from lookup_private.send_attempts where id='${id}'`);
+      await db.expect(`select failed_count=5 and closed_at is not null and code_hmac is null
+        from lookup_private.flows where id='${active.flow}'`);
+      await db.expect(`select failed_count=0 and closed_at is null
+        from lookup_private.flows where id='${pending.flow}'`);
+      await db.expect(`select cardinality(failures)=5 and blocked_until=failures[5]+interval '30 minutes'
+        from lookup_private.rate_limits where kind=6 and subject=${h(active.number)}`);
+      await db.expect("select count(*)=2 from lookup_private.send_attempts");
+      await db.expect("select count(*)=2 and bool_and(used=2) from lookup_private.send_budgets");
+      await db.expect("select not exists(select from lookup_private.sessions)");
+      await db.check();
+    }));
+}

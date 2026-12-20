@@ -24,6 +24,13 @@ check(preserved);
 upgrade();
 check(`select count(*)=15 and max(version)='20261220010000' ${versions};`);
 check(preserved);
+const permissions = readFileSync(new URL("../supabase/verify/lookup_permissions.sql", import.meta.url), "utf8");
+check(`begin;
+${permissions}
+rollback;
+select true;`);
+check(preserved);
+console.log("15번째 적용 후 신규 설치와 동일한 PUBLIC·anon·authenticated·service_role·RPC 7개·RLS 검사 통과");
 check(`select public.lookup_admit_ip('request',sha256(int4send(1)),1,2,gen_random_uuid(),1,sha256(int4send(2)))
   = '{"status":"unavailable"}'::jsonb;`);
 console.log("D+E 14 → 15 순차 적용, 예약·유효 코드·요청·발송·예산 보존과 신규 응답 통과");
