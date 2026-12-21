@@ -10,3 +10,6 @@ export type LookupList = {
   upcoming: LookupBooking[];
   ended: LookupBooking[];
 };
+
+export type CustomerAction = "confirm" | "cancel" | "report";
+export type LookupDetail = { status: "detail"; booking: Confirmation; expiresAt: string };

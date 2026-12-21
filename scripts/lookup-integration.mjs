@@ -236,13 +236,13 @@ function post(op, body, headers = {}) {
 let failed = false;
 try {
   await boot({ ...appEnv, BOOKING_LOOKUP_TARGET: "isolated" });
-  for (const op of ["prepare", "request", "resend", "verify", "abandon","list","logout"]) {
+  for (const op of ["prepare", "request", "resend", "verify", "abandon","list","logout","confirm","report","cancel"]) {
     if ((await post(op, {})).status !== 404) throw Error("운영 기본 차단 실패");
   }
   await boot({ ...env, RENDER: "true" });
   if ((await post("prepare", {})).status !== 404) throw Error("배포 차단 실패");
   if (sql("select count(*) from lookup_private.tickets") !== "0") throw Error("비활성 DB 쓰기");
-  console.log("운영 비활성 7개 API 및 모의 설정+배포 거절");
+  console.log("운영 비활성 10개 API 및 모의 설정+배포 거절");
   await boot();
   const phone = `010${randomInt(10000000, 100000000)}`;
   const seed = readFileSync(new URL("../supabase/verify/lookup_fixture.sql", import.meta.url), "utf8").split(

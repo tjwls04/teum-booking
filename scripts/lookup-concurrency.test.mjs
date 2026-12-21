@@ -424,3 +424,62 @@ test("FIND-16 F · 목록의 샵 잠금 대기 중 세션 만료", () =>
     await owner.query("commit");
     assert.equal(await reader.finish(), "expired");
   }));
+
+for (const action of ["cancel", "report"]) {
+  for (const competing of ["logout", "replace", "link", "expiry"]) {
+    for (const actionFirst of competing === "expiry" ? [false] : [true, false]) {
+      test(`FIND-16/57/61 G · ${action} / ${competing} · 행동 선행 ${actionFirst}`, () =>
+        run(async (db) => {
+          const b = await booking(db, false, 0, true);
+          await approve(db, b);
+          assert.equal(await db.execute({ sql: await verify(db, b) }), "verified");
+          const id = await db.query("select id from public.bookings");
+          const act = { sql: status(`public.lookup_action(${sessionArgs(b)},${h(62)},'${id}','${action}')`) };
+          if (competing === "expiry") {
+            const [owner, actor] = await db.connect(["postgres", "service_role"]);
+            await owner.query(lockShop(b.shop));
+            await db.query(
+              "update lookup_private.sessions set issued_at=now()-interval '1799 seconds',expires_at=now()+interval '1 second'",
+            );
+            actor.start(act.sql);
+            await db.blocked(owner, [actor]);
+            await db.expect("select clock_timestamp()<expires_at from lookup_private.sessions");
+            await delay(1050);
+            await owner.query("commit");
+            assert.equal(await actor.finish(), "expired");
+          } else {
+            let rival;
+            if (competing === "replace") {
+              const other = await booking(db, true);
+              await approve(db, other);
+              rival = { sql: await verify(db, other, 70), expect: "verified" };
+            } else if (competing === "link") {
+              rival =
+                action === "cancel"
+                  ? { sql: `select public.customer_cancel('${b.token}')->>'status'`, expect: "cancelled" }
+                  : {
+                      sql: `select public.r5_confirmation('${b.token}',true)->>'depositStatus'`,
+                      expect: "reported",
+                    };
+            } else rival = { sql: logout(b), expect: "t" };
+            const result = await db.ordered(...(actionFirst ? [act, rival] : [rival, act]));
+            assert.equal(result[actionFirst ? 1 : 0], rival.expect);
+            assert.equal(
+              result[actionFirst ? 0 : 1],
+              actionFirst || competing === "link" ? "detail" : "expired",
+            );
+          }
+          const applied = actionFirst || competing === "link";
+          await db.expect(
+            `select count(*)=${applied ? 1 : 0} from public.booking_events where booking_id='${id}' and event_type='${action === "cancel" ? "cancelled" : "deposit_reported"}'`,
+          );
+          await db.expect(
+            `select count(*)=${applied && action === "cancel" ? 0 : 3} from public.occupied_slots where booking_id='${id}'`,
+          );
+          await db.expect(
+            `select status='${applied && action === "cancel" ? "cancelled" : "pending_deposit"}' and deposit_status='${applied && action === "report" ? "reported" : "awaiting_transfer"}' from public.bookings where id='${id}'`,
+          );
+        }));
+    }
+  }
+}

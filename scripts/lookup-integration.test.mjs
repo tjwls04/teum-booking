@@ -232,6 +232,18 @@ export async function suite({
   check(!JSON.stringify(summary.body).includes(phone) && !JSON.stringify(summary.body).includes("가 A"));
   check((await post("list", { slug }, { ...session, origin: "https://other.invalid" })).status === 403);
   check((await post("list", { slug, owner: "x" }, session)).status === 400);
+  const bookingId = summary.body.upcoming[0].bookingId;
+  const detail = await post("confirm", { slug, bookingId }, session);
+  check(
+    detail.body.status === "detail" &&
+      detail.body.booking.shopSlug === slug &&
+      !JSON.stringify(detail.body).includes(phone),
+  );
+  for (const op of ["confirm", "report", "cancel"]) {
+    const foreign = await post(op, { slug, bookingId: randomUUID() }, session);
+    check(foreign.status === 403 && !foreign.body.booking);
+    check((await post(op, { slug, bookingId }, { ...session, "x-lookup-context": hex() })).status === 401);
+  }
   const staleLogout = await post("logout", { slug }, { ...session, "x-lookup-context": hex() });
   check(staleLogout.status === 401 && !staleLogout.headers["set-cookie"]);
   query("alter function public.lookup_list(bytea,bytea,bytea,text,bytea) rename to lookup_temporarily_down");
@@ -239,11 +251,11 @@ export async function suite({
   query("alter function public.lookup_temporarily_down(bytea,bytea,bytea,text,bytea) rename to lookup_list");
   query("notify pgrst,'reload schema'");
   let restored = await list();
-  for (let i=0; i<10 && restored.status===503; i++) {
+  for (let i = 0; i < 10 && restored.status === 503; i++) {
     await delay(200);
-    restored=await list();
+    restored = await list();
   }
-  check(restored.status===200 && restored.body.expiresAt === summary.body.expiresAt);
+  check(restored.status === 200 && restored.body.expiresAt === summary.body.expiresAt);
   query(`with extras as (
     insert into bookings select (jsonb_populate_record(null::bookings,to_jsonb(b)||jsonb_build_object(
       'id',gen_random_uuid(),'idempotency_key',gen_random_uuid(),'confirmation_token_hash',sha256(uuid_send(gen_random_uuid())),

@@ -92,7 +92,7 @@ enabled = false
   )
     throw new Error("격리 설정 생성 실패");
   writeFileSync(join(dir, "config.toml"), config);
-  const pending = ["20261220010000_lookup_review.sql", "20261221010000_lookup_sessions.sql"];
+  const pending = ["20261220010000_lookup_review.sql", "20261221010000_lookup_sessions.sql","20261221020000_lookup_actions.sql"];
   const source = join(root, "supabase/migrations");
   const migrations = join(dir, "migrations");
   cpSync(source, migrations, {

@@ -142,7 +142,7 @@ export async function verify(db: DB, c: Config, x: Input & { code: string; conte
   return { status: "verified", token: token.toString("hex") } as const;
 }
 
-import type { LookupBooking, LookupList } from "./types";
+import type { CustomerAction, LookupBooking, LookupList, LookupDetail } from "./types";
 
 function summary(item: unknown): LookupBooking {
   const b = item as LookupBooking;
@@ -178,7 +178,7 @@ export function listResult(value: unknown): LookupList {
 
 export async function sessionRequest(
   db: DB,
-  op: "list" | "logout",
+  op: "list" | "logout" | CustomerAction,
   x: {
     slug: string;
     token: Buffer;
@@ -186,6 +186,7 @@ export async function sessionRequest(
     context: Buffer;
     ip: Buffer;
     expiredOnly: boolean;
+    bookingId?: string;
   },
 ) {
   const { p_token, p_binding } = sessionValues(x.token);
@@ -204,6 +205,22 @@ export async function sessionRequest(
       .retry(false);
     if (error || typeof data !== "boolean") throw Error("종료 결과 불명");
     return data ? ({ status: "closed" } as const) : ({ status: "expired" } as const);
+  }
+  if (op !== "list") {
+    const { data, error } = await db
+      .rpc("lookup_action", { ...proof, p_binding, p_booking: x.bookingId, p_op: op })
+      .retry(false);
+    if (error) throw Error("예약 확인 실패");
+    if (data?.status === "expired") return { status: "expired" } as const;
+    if (data?.status === "forbidden") return { status: "forbidden" } as const;
+    if (
+      data?.status !== "detail" ||
+      data.booking?.shopSlug !== x.slug ||
+      !Number.isFinite(Date.parse(data.expiresAt)) ||
+      !Number.isFinite(Date.parse(data.booking?.serverNow))
+    )
+      throw Error("상세 응답 오류");
+    return data as LookupDetail;
   }
   const { data, error } = await db.rpc("lookup_list", { ...proof, p_binding }).retry(false);
   if (error) throw Error("조회 실패");

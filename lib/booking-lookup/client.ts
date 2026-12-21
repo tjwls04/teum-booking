@@ -1,4 +1,4 @@
-import type { LookupList } from "./types";
+import type { LookupList, LookupDetail, CustomerAction } from "./types";
 
 type Failure = {
   status:
@@ -133,6 +133,12 @@ export function lookupClient(slug: string, hide: () => void) {
       }),
     abandon: (flow: string) => send<{ status: "closed" }>("abandon", { flow }),
     list,
+    async action(op: CustomerAction, bookingId: string): Promise<LookupDetail | Failure> {
+      if (!context || ending) return { status: "expired" };
+      const version = ++revision;
+      const result = await send<LookupDetail>(op, { slug, bookingId }, context);
+      return disposed || version !== revision ? stale : result;
+    },
     async verify(
       contact: Contact,
       receipt: Pick<Receipt, "flow" | "generation">,

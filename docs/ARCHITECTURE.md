@@ -304,3 +304,11 @@ J 전 승인된 DB에서 R7과 다른 고유 작업명으로 종류별 매분 �
 - 200 authenticated의 빈 배열만 정상 0건이다. 형식 400, 세션 없음·불일치·만료 401, 인입·문맥 형식 거절 403, 비활성 404, 제한 429, 결과 불명 503을 구별한다. 쿠키 저장 뒤 verify 본문 유실은 list로만 복구한다.
 - lookup_logout은 토큰·브라우저·문맥·당시 slug가 정확히 맞아야 폐기하고 204에서 세션 쿠키만 지운다. 만료 청소용 expiredOnly=true는 활성 세션을 닫지 않는다. 대상 행이 이미 정리됐거나 문맥이 없으면 쿠키를 임의로 지우지 않는다. 종료 결과 불명 시 재시도 전 목록 자동 표시를 막는다.
 - 브라우저 통신은 같은 출처의 teum-lookup Web Lock에서 prepare·verify·logout을 수행한다. 인증번호 대기 중에는 잠그지 않는다. 미지원 환경에서는 해당 요청을 보내지 않는다. BroadcastChannel은 무효화만 전달하며 각 요청 세대로 지연 응답을 버린다. 저장소에 이름·번호·OTP·목록·세션 원문을 남기지 않는다. DB의 교체와 만료 판정은 브라우저 잠금에 의존하지 않는다.
+
+## 13. S7-9G 예약 한 건의 확인·입금 알림·취소
+
+[17번째 마이그레이션](../supabase/migrations/20261221020000_lookup_actions.sql)은 service_role 전용 lookup_action을 추가한다. POST confirm·report·cancel은 list와 같은 증명 및 본문 slug·bookingId만 허용한다. 유효 세션의 없는 ID와 허용하지 않은 ID는 동일한 403이다. 성공은 detail, booking, expiresAt을 반환한다. booking은 기존 고객 응답이며 현재 shopSlug를 추가하고 입금 기한과 계좌는 미신고 대기에서만 전달한다.
+
+- lookup_admit_session의 별도 작업별 분당 IP/세션·샵·전체 한도는 confirm 24·90·720, report 12·45·360, cancel 6·45·360이다. 개인 확인 링크 한도를 차감하지 않는다.
+- 세션을 잠그고 브라우저·탭 문맥·샵과 유효성을 확인한다. 현재 샵과 연결된 예약을 순서대로 잠근 뒤 새 DB 시각으로 세션·신원·기간·허용 예약을 다시 검사한다.
+- 개인 링크의 customer_action과 인증 세션의 lookup_action은 잠금 후 같은 비공개 apply_customer_action을 호출한다. 변경·점유 해제·이벤트는 같은 트랜잭션이다. 취소 재시도는 교체 예약에 만료 처리를 하지 않는다. 응답 유실 시 confirm으로 현재 상태를 다시 확인한다. 세션은 개인 링크 토큰을 발급하거나 읽어 인증하지 않는다.

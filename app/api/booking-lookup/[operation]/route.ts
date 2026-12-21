@@ -49,7 +49,20 @@ async function padded(start: number, response: NextResponse) {
 
 export async function POST(req: NextRequest, { params }: RouteContext<"/api/booking-lookup/[operation]">) {
   const { operation } = await params;
-  if (!["prepare", "request", "resend", "verify", "abandon", "list", "logout"].includes(operation))
+  if (
+    ![
+      "prepare",
+      "request",
+      "resend",
+      "verify",
+      "abandon",
+      "list",
+      "logout",
+      "confirm",
+      "report",
+      "cancel",
+    ].includes(operation)
+  )
     return closed();
   try {
     const c = lookupSettings();
@@ -63,11 +76,19 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
     const fields = (...keys: string[]) =>
       Object.keys(body).length === keys.length && keys.every((k) => Object.hasOwn(body, k));
     const raw = req.cookies.get(browserCookie)?.value;
-    if (operation === "list" || operation === "logout") {
+    const action = operation === "confirm" || operation === "report" || operation === "cancel";
+    if (operation === "list" || operation === "logout" || action) {
       const ctx = req.headers.get("x-lookup-context");
       const token = req.cookies.get(sessionCookie)?.value;
       const expiredOnly = operation === "logout" && body.expiredOnly === true;
-      if (!validSlug(body.slug) || !(expiredOnly ? fields("slug", "expiredOnly") : fields("slug")))
+      if (
+        !validSlug(body.slug) ||
+        !(action
+          ? fields("slug", "bookingId") && uuid(body.bookingId)
+          : expiredOnly
+            ? fields("slug", "expiredOnly")
+            : fields("slug"))
+      )
         return bad();
       if (!hex32(ctx) || ctx === tabHex) return json({ status: "forbidden" }, 403);
       if (!hex32(raw) || !hex32(token)) return json({ status: "expired" }, 401);
@@ -78,9 +99,11 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
         token: Buffer.from(token, "hex"),
         context: Buffer.from(ctx, "hex"),
         expiredOnly,
+        bookingId: uuid(body.bookingId) ? body.bookingId : undefined,
       });
       if (result.status === "limited") return limited();
       if (result.status === "expired") return json(result, 401);
+      if (result.status === "forbidden") return json(result, 403);
       if (result.status === "closed") {
         const res = new NextResponse(null, { status: 204, headers });
         res.cookies.set(sessionCookie, "", { ...cookie, maxAge: 0 });

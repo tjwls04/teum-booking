@@ -49,6 +49,7 @@ export type BookingRequest = {
 };
 
 export type Confirmation = {
+  shopSlug?: string;
   shopName: string;
   serviceName: string;
   startsAt: string;

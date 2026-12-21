@@ -69,6 +69,7 @@ const before = snapshot();
 upgrade();
 check(`select count(*)=16 and max(version)='20261221010000' ${versions};`);
 check(`begin;
+set local teum.lookup_version='16';
 ${permissions}
 rollback;
 select true;`);
@@ -77,3 +78,14 @@ check(`${helpers}
   select jsonb_array_length(public.lookup_list(pg_temp.h(60),pg_temp.h(41),pg_temp.h(61),'find-1',pg_temp.h(62))->'upcoming')=2;`);
 if (snapshot() !== before) throw Error("기존 데이터 변경");
 console.log("15 → 16 기존 세션 목록·인증 데이터·예약·한도·예산 보존 및 RPC 10개·ACL·RLS 통과");
+upgrade();
+check(`select count(*)=17 and max(version)='20261221020000' ${versions};`);
+check(`begin;
+${permissions}
+rollback;
+select true;`);
+check(`${helpers}
+  select public.lookup_action(pg_temp.h(60),pg_temp.h(41),pg_temp.h(61),'find-1',pg_temp.h(62),
+    (select booking_id from lookup_private.session_bookings limit 1),'confirm')->>'status'='detail';`);
+if (snapshot() !== before) throw Error("행동 추가 후 기존 데이터 변경");
+console.log("16 → 17 기존 세션 상세 및 RPC 11개·ACL·RLS 통과");
