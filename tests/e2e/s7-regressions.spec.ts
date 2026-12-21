@@ -28,7 +28,7 @@ for (const [field, value, recover] of [
       await page.route("**/api/booking/create", (route) => route.abort("failed"), { times: 1 });
       await submitButton(page, tenantA.paid).click();
       await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
-      await expect(page.getByRole("alert").filter({ hasText: "예약 결과를 아직 확인하지 못했어요." })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "예약이 됐는지 아직 확인하지 못했어요." })).toBeVisible();
       await page.reload();
     }
 
@@ -43,7 +43,7 @@ for (const [field, value, recover] of [
     await expect(owner.getByText("저장했어요.")).toBeVisible();
 
     try {
-      if (recover) await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+      if (recover) await page.getByRole("button", { name: "예약 결과 다시 확인" }).click();
       else { await submitButton(page, tenantA.paid).click(); await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click(); }
       await expect(page.getByRole("alert").filter({ hasText: "시술 또는 예약 조건이 변경됐어요." })).toBeVisible();
       const consent = page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ });

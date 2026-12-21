@@ -262,7 +262,7 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
       const result = await client.request(input, prepared);
       if (api.current !== client) return;
       if (result.status === "unavailable") {
-        setMessage(result.message || "접수 결과를 확인하지 못했어요. 같은 요청을 다시 확인해 주세요.");
+        setMessage(result.message || "인증번호 요청 결과를 확인하지 못했어요. ‘다시 시도하기’를 눌러 주세요.");
         return;
       }
       setPending(undefined);
@@ -491,7 +491,7 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
                 {busy
                   ? "확인 중…"
                   : pending
-                    ? "같은 요청 다시 확인"
+                    ? "다시 시도하기"
                     : receipt
                       ? "내 예약 확인하기"
                       : "인증번호 받기"}

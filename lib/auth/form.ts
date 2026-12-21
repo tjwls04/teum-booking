@@ -2,7 +2,7 @@ export type AuthField = "email" | "password" | "confirmPassword";
 export type AuthState = { message?: string; field?: AuthField; success?: boolean };
 export type AuthAction = (state: AuthState, data: FormData) => Promise<AuthState>;
 
-export const passwordHint = "12자 이상, UTF-8 기준 72바이트 이하로 입력해 주세요.";
+export const passwordHint = "12자 이상으로 입력해 주세요. 영문은 72자, 한글은 24자까지 쓸 수 있어요.";
 
 export function readEmail(form: FormData) {
   const value = form.get("email");

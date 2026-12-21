@@ -30,7 +30,7 @@ export default async function DepositPage({ searchParams }: PageProps<"/dashboar
             ))}
           </nav>
           {tab === "reported" && model.items.length > 0 && (
-            <p className={styles.listNotice}>고객이 입금을 알렸습니다. 은행 입금 내역과 예약금을 대조해 주세요.</p>
+            <p className={styles.listNotice}>고객이 입금을 알렸습니다. 은행 앱에서 예약금이 실제로 들어왔는지 확인해 주세요.</p>
           )}
           {!model.items.length ? <p className={styles.empty}>해당하는 예약이 없어요.</p> : (
             <ul className={styles.agenda}>

@@ -162,7 +162,7 @@ export function ConfirmationView({origin,session}:{origin?:string|null;session?:
                 {reportButton}
               </section>
             )}
-            {reported && <p>샵에 입금을 알렸어요. 샵에서 확인할 때까지 예약 시간은 그대로예요.</p>}
+            {reported && <p>샵에 입금을 알렸어요. 샵이 확인할 때까지 예약 시간은 그대로 유지돼요.</p>}
             {booking.status === "expired" && (
               <p>예약금 입금 및 알림 기한이 지나 예약이 만료됐어요.</p>
             )}
@@ -196,7 +196,7 @@ export function ConfirmationView({origin,session}:{origin?:string|null;session?:
                   ? "직접 취소 기한이 지났어요." : "종료된 예약은 직접 취소할 수 없어요."} 샵에 문의해 주세요.
               </p>
             )}
-            {!session && <><p className="text-sm text-muted">{booking.cancelBefore ? "이 링크로 예약을 조회하고 기한 내에 취소할 수 있어요." : "이 링크로 예약 내용을 확인할 수 있어요."} 예약 확인 링크는 본인만 보관해 주세요.</p>
+            {!session && <><p className="text-sm text-muted">{booking.cancelBefore ? "이 링크에서 예약을 확인하고, 기한 안에는 취소도 할 수 있어요." : "이 링크로 예약 내용을 확인할 수 있어요."} 예약 확인 링크는 본인만 보관해 주세요.</p>
             <button type="button" className="text-link" onClick={async () => {
               try {
                 await navigator.clipboard.writeText(window.location.href);

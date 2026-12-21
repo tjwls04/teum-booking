@@ -78,7 +78,7 @@ test("E2E-20 · 갱신 오류·재시도·탭 복귀와 입력값 유지 (NET-03
   await dateInput.fill(draftDay);
   await owner.route(`**${dataPath}?*`, (route) => route.abort("internetdisconnected"));
   await owner.clock.fastForward(30_000);
-  const error = owner.getByRole("alert").filter({ hasText: "일정을 갱신하지 못했어요." });
+  const error = owner.getByRole("alert").filter({ hasText: "일정을 새로 불러오지 못했어요." });
   await expect(error).toBeVisible();
   await expect(dateInput).toHaveValue(draftDay);
 

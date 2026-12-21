@@ -405,7 +405,7 @@ describe("DB 오류 변환", () => {
   it.each([
     ["PT409", "r5_time", 409, "선택한 시간은 예약할 수 없어요. 가능한 시간을 다시 확인해 주세요."],
     ["PT409", "r5_revision", 409, "시술 또는 예약 조건이 변경됐어요. 최신 조건을 다시 확인해 주세요."],
-    ["PT409", "r5_key", 409, "이 요청에 이미 다른 예약 정보가 기록됐어요."],
+    ["PT409", "r5_key", 409, "이 신청은 이미 다른 내용으로 접수됐어요."],
     ["PT409", "r5_conflict", 409, "동시에 다른 요청이 처리됐어요. 예약 결과와 시간을 다시 확인해 주세요."],
     ["PT404", "r5_missing", 404, "예약 정보를 찾을 수 없어요."],
     ["22023", "r5_input", 400, "예약 정보를 다시 확인해 주세요."],
@@ -426,7 +426,7 @@ describe("DB 오류 변환", () => {
     expect(response.status).toBe(503);
     expect(await json(response)).toEqual({
       code: "unavailable",
-      message: "예약 서버 응답을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+      message: "예약 처리 결과를 받지 못했어요. 잠시 뒤 다시 시도해 주세요.",
     });
   });
 
@@ -443,7 +443,7 @@ describe("DB 오류 변환", () => {
     expect(response.status).toBe(503);
     expect(await json(response)).toEqual({
       code: "unavailable",
-      message: "예약 서버 응답을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+      message: "예약 처리 결과를 받지 못했어요. 잠시 뒤 다시 시도해 주세요.",
     });
   });
 

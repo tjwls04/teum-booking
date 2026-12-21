@@ -11,7 +11,7 @@ import styles from "../booking.module.css";
 type Consent = { terms: string; accountRevision?: string };
 type Envelope = { token: string; booking: BookingRequest } & Partial<Consent>;
 type Times = { key: string; value: string[]; error?: string };
-const failed = "예약 결과를 아직 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.";
+const failed = "예약이 됐는지 아직 확인하지 못했어요. ‘예약 결과 다시 확인’을 눌러 주세요.";
 
 function newToken() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -79,7 +79,7 @@ export function BookingForm({ slug, lookup }: { slug: string; lookup:boolean }) 
       if (raw) {
         const stored: Envelope = JSON.parse(raw);
         if (!validToken(stored?.token) || stored.booking?.slug !== slug || typeof stored.booking.key !== "string") {
-          setMessage("저장된 이전 요청을 복구할 수 없어요. 같은 예약을 다시 만들기 전에 결과를 확인해 주세요.");
+          setMessage("앞서 보낸 예약 신청을 불러올 수 없어요. 다시 신청하기 전에 예약이 이미 됐는지 확인해 주세요.");
           return;
         }
         setPending(stored);
@@ -94,7 +94,7 @@ export function BookingForm({ slug, lookup }: { slug: string; lookup:boolean }) 
       }
       setLocalReady(true);
     } catch {
-      setMessage("이 브라우저에서 예약 복구 정보를 저장할 수 없어요.");
+      setMessage("이 브라우저에는 예약 진행 정보를 저장할 수 없어요.");
     }
   }, [slug, storageKey,lookup,selectionKey]);
 
@@ -219,7 +219,7 @@ export function BookingForm({ slug, lookup }: { slug: string; lookup:boolean }) 
       setPending(envelope);
       await transmit(envelope);
     } catch {
-      setMessage("예약 복구 정보를 저장할 수 없어 요청을 보내지 못했어요.");
+      setMessage("예약 진행 정보를 저장할 수 없어 신청을 보내지 못했어요.");
     }
   }
 
@@ -289,11 +289,11 @@ export function BookingForm({ slug, lookup }: { slug: string; lookup:boolean }) 
           }}>내 예약 찾기 →</a></p>}
         {pending ? (
           <section className={styles.section} aria-busy={busy}>
-            <h2 className="font-bold text-pine">이전 예약 요청 확인</h2>
-            <p className="text-muted">선택한 시간은 {seoulClock(pending.booking.start)}입니다. 같은 요청으로 예약 결과를 확인합니다.</p>
+            <h2 className="font-bold text-pine">보낸 예약 신청 확인</h2>
+            <p className="text-muted">선택한 시간은 {seoulClock(pending.booking.start)}입니다. 앞서 보낸 신청의 결과를 확인해요. 예약이 두 번 잡히지 않아요.</p>
             {requestNotice}
             <button className="auth-button" type="button" disabled={busy} onClick={() => void transmit(pending)}>
-              {busy ? "확인 중…" : "같은 요청 다시 확인"}
+              {busy ? "확인 중…" : "예약 결과 다시 확인"}
             </button>
           </section>
         ) : (

@@ -16,8 +16,8 @@ export function ShopForm({ shop, saved }: {
       <Field name="slug" label="예약 링크 주소" initial={shop?.slug} minLength={3} maxLength={60}
         autoCapitalize="none" autoCorrect="off" spellCheck={false} required
         hint={shop
-          ? "영문 소문자, 숫자, 하이픈으로 3~60자. 주소를 바꾸면 기존 예약 링크로 새 예약을 받을 수 없어요."
-          : "고객에게 보낼 예약 링크의 끝부분이에요. 영문 소문자, 숫자, 하이픈으로 3~60자를 써 주세요."}
+          ? "영문 소문자, 숫자, 하이픈(-)으로 3~60자. 주소를 바꾸면 기존 예약 링크로 새 예약을 받을 수 없어요."
+          : "고객에게 보낼 예약 링크의 끝부분이에요. 영문 소문자, 숫자, 하이픈(-)으로 3~60자를 써 주세요."}
       />
     </SettingsForm>
   );

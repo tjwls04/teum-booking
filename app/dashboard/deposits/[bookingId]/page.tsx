@@ -26,7 +26,7 @@ function DepositOperation({ shop, booking, operation }: {
   const isReceipt = operation === "confirm" || operation === "receipt";
   const acknowledgment = isReceipt ? "은행 입금 내역을 직접 확인했습니다."
     : operation === "refund" ? "직접 환불했고, 실제 환불한 금액을 확인했습니다."
-      : "이 건을 환불 없이 정리한 결과를 확인했습니다.";
+      : "환불하지 않고 마무리하기로 한 것을 확인했습니다.";
   return (
     <details className={styles.operation}>
       <summary>{label}</summary>
@@ -94,7 +94,7 @@ export default async function DepositDetails({ params, searchParams }: PageProps
             <div><dt>방문</dt><dd>{seoulDateTime(booking.starts_at)}</dd></div>
             <div><dt>예약 상태</dt><dd className="state" data-state={booking.status}>{statusLabels[booking.status]}</dd></div>
             <div><dt>입금 상태</dt><dd className="state" data-state={booking.deposit_status}>{depositStatusLabel(booking)}</dd></div>
-            <div><dt>예약금 기준액</dt><dd>{won(booking.deposit_krw)}</dd></div>
+            <div><dt>받을 예약금</dt><dd>{won(booking.deposit_krw)}</dd></div>
             {actualAmount != null && (
               <div><dt>{verified ? "확인된 입금액" : "기록된 입금액"}</dt><dd>{won(actualAmount)}{!verified && " · 차이 기록"}</dd></div>
             )}
@@ -108,7 +108,7 @@ export default async function DepositDetails({ params, searchParams }: PageProps
           </dl>
         </div>
         <div className={styles.detailSide}>
-          {closed && <p className="text-sm text-muted">입금이나 환불을 기록해도 종료된 예약이 다시 잡히지 않아요.</p>}
+          {closed && <p className="text-sm text-muted">입금이나 환불을 기록해도 끝난 예약은 다시 열리지 않아요.</p>}
           {closed && review && booking.refundable_krw > 0 && (
             <p className="auth-notice">나눠서 환불했다면 모두 보낸 뒤 합계를 기록해 주세요. 저장하면 이번 추가 확인이 끝나요.</p>
           )}

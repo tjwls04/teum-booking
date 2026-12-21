@@ -94,10 +94,10 @@ test("E2E-39 · 모바일 고객 예약 · 하단 요약과 오류, 응답 유�
   await expect(alert).toHaveCount(0);
   await submit.click();
   await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
-  await expect(alert).toContainText("예약 결과를 아직 확인하지 못했어요.");
+  await expect(alert).toContainText("예약이 됐는지 아직 확인하지 못했어요.");
   await page.reload();
   await page.route("**/api/booking/catalog", (route) => route.fulfill({ json: { ...catalog, depositAccountRevision: "changed" } }));
-  await button(page, "같은 요청 다시 확인").click();
+  await button(page, "예약 결과 다시 확인").click();
   await expect(alert).toContainText("예약 조건이 변경됐어요.");
   await expect(alert).toBeInViewport({ ratio: 1 });
   await expect(submit).toBeDisabled();
@@ -309,6 +309,6 @@ test("E2E-53 · 예약자 정보 확인 전 생성 금지와 수정·Esc 초점 
   expect(await page.evaluate(()=>sessionStorage.getItem("teum-r5-pending:ui-test"))).toBeNull();
   await open.click();
   await dialog.getByRole("button",{name:"예약 신청하기"}).evaluate((b:HTMLButtonElement)=>{b.click();b.click();});
-  await expect(page.getByText(/예약 결과를 아직 확인/)).toBeVisible();
+  await expect(page.getByText(/예약이 됐는지 아직 확인/)).toBeVisible();
   expect(attempts).toBe(1);
 });

@@ -44,7 +44,7 @@ export default async function PolicyPage({ searchParams }: PageProps<"/dashboard
               <div className={`${styles.fields} ${styles.stack}`}>
                 <Field label="은행" name="bank" initial={account?.bank_name} maxLength={60} />
                 <Field label="계좌번호" name="accountNumber" initial={account?.account_number} maxLength={40}
-                  autoComplete="off" hint="숫자 또는 숫자 사이에 하이픈을 넣어 입력해 주세요." />
+                  autoComplete="off" hint="숫자만 쓰거나 숫자 사이에 하이픈(-)을 넣어 입력해 주세요." />
                 <Field label="예금주" name="accountHolder" initial={account?.account_holder} maxLength={60} />
               </div>
               {account && <p className="text-sm text-muted">계좌를 삭제하려면 세 항목을 모두 비우고 저장하세요.</p>}

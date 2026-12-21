@@ -42,7 +42,7 @@ export default async function ManualPage({ searchParams }: PageProps<"/dashboard
               <Field label="고객 이름" name="name" maxLength={60} required />
               <Field label="휴대전화 번호" name="phone" type="tel" maxLength={20} autoComplete="off" required />
             </div>
-            <SelectField name="channel" label="예약 접수 경로" initial="kakao" options={[["kakao", "카카오톡"], ["phone", "전화"]]} />
+            <SelectField name="channel" label="예약 받은 곳" initial="kakao" options={[["kakao", "카카오톡"], ["phone", "전화"]]} />
           </fieldset>
         </SettingsForm>
       )}

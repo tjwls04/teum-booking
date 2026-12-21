@@ -75,7 +75,7 @@ function Calendar({ day, view, status, shopId, schedule }: Selection & { schedul
     <>
       <Counts summary={schedule.summary} />
       {(schedule.bookings.length > 500 || schedule.blocks.length > 500) &&
-        <p className="auth-notice" role="status">표시 한도를 넘었어요. 더 좁은 기간을 선택해 주세요.</p>}
+        <p className="auth-notice" role="status">일정이 너무 많아 다 보여 드릴 수 없어요. 기간을 좁혀 주세요.</p>}
       {view !== "day" && (
         <nav className={styles.month} aria-label={view === "month" ? "월간 캘린더" : "주간 캘린더"}>
           {weekdays.map((name) => <div key={name} className={`${styles.day} ${styles.dayName}`}>{name}</div>)}
@@ -161,7 +161,7 @@ export function ScheduleResults({ initialSchedule, day, view, status, shopId }: 
       {kind === "unavailable" && (
         <div className={`auth-error ${styles.refreshError}`}>
           <p role="alert">{schedule
-            ? "일정을 갱신하지 못했어요. 마지막으로 확인한 일정이에요."
+            ? "일정을 새로 불러오지 못했어요. 마지막으로 불러온 일정이에요."
             : "일정을 불러오지 못했어요."}</p>
           <button type="button" className="status-link" onClick={() => void watcher.current?.refresh()}>다시 시도</button>
         </div>

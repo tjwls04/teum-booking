@@ -38,7 +38,7 @@ export function PushDeviceControl({ publicKey }: { publicKey: string | null }) {
     let mounted = true;
     async function activate() {
       if (!window.isSecureContext) {
-        if (mounted) setSupportError("보안 연결이 필요해요. HTTPS 주소로 다시 열어 주세요.");
+        if (mounted) setSupportError("보안 연결이 필요해요. 주소가 https://로 시작하는 페이지에서 다시 열어 주세요.");
         return;
       }
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {

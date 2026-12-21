@@ -453,17 +453,17 @@ for (const reload of [false, true]) {
     await fillCustomer(page, late);
     await submitButton(page, tenantA.paid).click();
     await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
-    await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
+    await expect(alertWith(page, "예약이 됐는지 아직 확인하지 못했어요.")).toBeVisible();
 
     const winnerBrowser = await open();
     await bookAsCustomer(winnerBrowser, tenantA, { service: tenantA.paid, day, time: "10:00" });
     if (reload) {
       await page.reload();
-      await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: "보낸 예약 신청 확인" })).toBeVisible();
     }
 
     reachServer = true;
-    await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+    await page.getByRole("button", { name: "예약 결과 다시 확인" }).click();
     await expect(alertWith(page, "선택한 시간은 예약할 수 없어요.")).toBeVisible();
     expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === late.name)).toHaveLength(0);
     await expect(page.getByLabel("이름", { exact: true })).toHaveValue(late.name);
@@ -528,26 +528,26 @@ test("E2E-11 · 응답 유실 뒤 같은 요청으로 예약 복구 (NET-01)", a
   // 서버에는 저장됐지만 응답이 끊겼다. 성공으로 표시하지 않고 같은 요청의 재확인을 요구한다.
   await submitButton(page, tenantA.free).click();
   await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
-  await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+  await expect(alertWith(page, "예약이 됐는지 아직 확인하지 못했어요.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "보낸 예약 신청 확인" })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/book/${tenantA.slug}$`));
   const stored = await bookingOf(tenantA, customer.name);
   expect(stored.status).toBe("confirmed");
 
   // 새로고침해도 진행 기록이 남아 있고, 새 예약 양식이 아니라 재확인 화면으로 돌아온다.
   await page.reload();
-  await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "보낸 예약 신청 확인" })).toBeVisible();
   await expect(submitButton(page, tenantA.free)).toHaveCount(0);
 
   // 한 번의 404는 미생성의 증거가 아니다. 기록을 지우지 않고 다시 확인할 수 있다.
   mode = "missing";
-  await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
-  await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+  await page.getByRole("button", { name: "예약 결과 다시 확인" }).click();
+  await expect(alertWith(page, "예약이 됐는지 아직 확인하지 못했어요.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "보낸 예약 신청 확인" })).toBeVisible();
 
   // 다음 정상 응답으로 같은 예약을 복구한다. 새 예약이나 새 키는 만들지 않는다.
   mode = "pass";
-  await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+  await page.getByRole("button", { name: "예약 결과 다시 확인" }).click();
   await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
 
@@ -584,11 +584,11 @@ test("E2E-12 · 저장 전 단절 뒤 같은 요청으로 한 번만 예약 (NET
   await fillCustomer(page, customer);
   await submitButton(page, tenantA.free).click();
   await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
-  await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
+  await expect(alertWith(page, "예약이 됐는지 아직 확인하지 못했어요.")).toBeVisible();
   expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === customer.name)).toHaveLength(0);
 
   reachServer = true;
-  await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+  await page.getByRole("button", { name: "예약 결과 다시 확인" }).click();
   await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
 
@@ -620,7 +620,7 @@ test("E2E-15 · 규격 외 HTTP 200 뒤 같은 요청으로 예약 복구 (NET-0
   await fillCustomer(page, customer);
   await submitButton(page, tenantA.free).click();
   await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
-  await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
+  await expect(alertWith(page, "예약이 됐는지 아직 확인하지 못했어요.")).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(`/book/${tenantA.slug}`);
   const stored = await bookingOf(tenantA, customer.name);
   expect(stored.status).toBe("confirmed");
@@ -636,11 +636,11 @@ test("E2E-15 · 규격 외 HTTP 200 뒤 같은 요청으로 예약 복구 (NET-0
   expect(requests[0].authorization === `Bearer ${token}`, "저장한 원본 확인 토큰").toBe(true);
 
   await page.reload();
-  await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "보낸 예약 신청 확인" })).toBeVisible();
   await expect(submitButton(page, tenantA.free)).toHaveCount(0);
   const reloadedPending = await page.evaluate((key) => sessionStorage.getItem(key), key);
   expect(reloadedPending === pending, "새로고침 뒤에도 같은 진행 기록").toBe(true);
-  await page.getByRole("button", { name: "같은 요청 다시 확인" }).click();
+  await page.getByRole("button", { name: "예약 결과 다시 확인" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
   const confirmation = new URL(page.url());
@@ -754,7 +754,7 @@ test("E2E-23 · 과입금과 수동 환불을 예약금과 구분해 표시 (PAY
   await confirm.getByLabel("처리 사유").fill("먼저 확인한 입금액");
   await confirm.getByRole("checkbox").check();
   await confirm.getByRole("button", { name: "입금 확인 저장" }).click();
-  await expect(detailValue("예약금 기준액")).toHaveText("5,000원");
+  await expect(detailValue("받을 예약금")).toHaveText("5,000원");
   await expect(detailValue("기록된 입금액")).toHaveText("6,000원 · 차이 기록");
   await expect(detailValue("초과 입금액")).toHaveText("1,000원");
   expect(await bookingById(booking.id)).toMatchObject({ status: "pending_deposit", deposit_status: "awaiting_transfer" });
@@ -774,7 +774,7 @@ test("E2E-23 · 과입금과 수동 환불을 예약금과 구분해 표시 (PAY
   await receipt.getByLabel("처리 사유").fill("은행 내역 다시 확인");
   await receipt.getByRole("checkbox").check();
   await receipt.getByRole("button", { name: "종료된 예약의 입금 기록 저장" }).click();
-  await expect(detailValue("예약금 기준액")).toHaveText("5,000원");
+  await expect(detailValue("받을 예약금")).toHaveText("5,000원");
   await expect(detailValue("확인된 입금액")).toHaveText("6,500원");
   await expect(detailValue("초과 입금액")).toHaveText("1,500원");
   await expect(detailValue("추가 확인")).toHaveText("확인 필요");
@@ -787,7 +787,7 @@ test("E2E-23 · 과입금과 수동 환불을 예약금과 구분해 표시 (PAY
   await refund.getByRole("button", { name: "환불 기록 저장" }).click();
 
   await expect(detailValue("추가 확인")).toHaveText("처리 기록됨");
-  await expect(detailValue("예약금 기준액")).toHaveText("5,000원");
+  await expect(detailValue("받을 예약금")).toHaveText("5,000원");
   await expect(detailValue("확인된 입금액")).toHaveText("6,500원");
   await expect(detailValue("초과 입금액")).toHaveText("1,500원");
   await expect(detailValue("환불액을 뺀 입금액")).toHaveText("5,000원");
