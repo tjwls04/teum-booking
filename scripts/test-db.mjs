@@ -13,7 +13,7 @@ const files = [
   "owner_status_correction.sql",
 ];
 const { psql, isolated } = localTestDb();
-if (isolated) files.push("lookup_eligibility.sql","lookup_security_cleanup.sql","lookup_admission.sql","lookup_access.sql","lookup_review.sql");
+if (isolated) files.push("lookup_eligibility.sql","lookup_security_cleanup.sql","lookup_admission.sql","lookup_access.sql","lookup_review.sql","lookup_sessions.sql");
 
 // Never relay query results, dynamic error details, SQL text, or Docker stderr.
 function failureReason(result, sql) {

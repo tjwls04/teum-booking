@@ -236,13 +236,13 @@ function post(op, body, headers = {}) {
 let failed = false;
 try {
   await boot({ ...appEnv, BOOKING_LOOKUP_TARGET: "isolated" });
-  for (const op of ["prepare", "request", "resend", "verify", "abandon"]) {
+  for (const op of ["prepare", "request", "resend", "verify", "abandon","list","logout"]) {
     if ((await post(op, {})).status !== 404) throw Error("운영 기본 차단 실패");
   }
   await boot({ ...env, RENDER: "true" });
   if ((await post("prepare", {})).status !== 404) throw Error("배포 차단 실패");
   if (sql("select count(*) from lookup_private.tickets") !== "0") throw Error("비활성 DB 쓰기");
-  console.log("운영 비활성 5개 API 및 모의 설정+배포 거절");
+  console.log("운영 비활성 7개 API 및 모의 설정+배포 거절");
   await boot();
   const phone = `010${randomInt(10000000, 100000000)}`;
   const seed = readFileSync(new URL("../supabase/verify/lookup_fixture.sql", import.meta.url), "utf8").split(
@@ -360,7 +360,7 @@ try {
   console.log("로그·번들 표식 검사 통과");
 } catch (e) {
   failed = true;
-  const at = e.stack?.match(/lookup-integration(?:\.test)?\.mjs:\d+:\d+/g);
+  const at = e.stack?.match(/lookup-(?:browser|integration)(?:\.test)?\.mjs:\d+:\d+/g);
   console.error("통합 실패", at?.slice(0, 3), e.code?.match(/^[A-Z_]+$/)?.[0] ?? "");
 } finally {
   await stop();

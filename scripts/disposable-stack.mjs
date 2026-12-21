@@ -92,12 +92,12 @@ enabled = false
   )
     throw new Error("격리 설정 생성 실패");
   writeFileSync(join(dir, "config.toml"), config);
-  const review = "20261220010000_lookup_review.sql";
+  const pending = ["20261220010000_lookup_review.sql", "20261221010000_lookup_sessions.sql"];
   const source = join(root, "supabase/migrations");
   const migrations = join(dir, "migrations");
   cpSync(source, migrations, {
     recursive: true,
-    filter: (path) => !upgrade || path !== join(source, review),
+    filter: (path) => !upgrade || !pending.some((file) => path === join(source, file)),
   });
   console.log(`격리 ${project} · 127.0.0.1:${port}`);
   const net = docker(
@@ -137,7 +137,9 @@ enabled = false
   selectLookupStack(project, port, id);
   if (upgrade) {
     return () => {
-      cpSync(join(source, review), join(migrations, review));
+      const file = pending.shift();
+      if (!file) throw Error("적용할 마이그레이션 없음");
+      cpSync(join(source, file), join(migrations, file));
       if (cli("migration", "up", "--local").status !== 0) throw Error("격리 순차 적용 실패");
     };
   }

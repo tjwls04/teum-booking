@@ -27,7 +27,7 @@ do $$ declare f record; total int:=0; begin
       or ('search_path=""'=any(f.proconfig)) is not true then raise exception 'FIND-18 function grants'; end if;
     if f.endpoint then total:=total+1; end if;
   end loop;
-  if total<>7 then raise exception 'FIND-18 endpoint count'; end if;
+  if total<>(case when current_setting('teum.lookup_version',true)='15' then 7 else 10 end) then raise exception 'FIND-18 endpoint count'; end if;
 end $$;
 create function pg_temp.denied() returns void language plpgsql as $$
 begin

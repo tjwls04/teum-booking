@@ -76,8 +76,8 @@ if (!publishableKey?.startsWith("sb_publishable_") || !secretKey?.startsWith("sb
   fail("로컬 Supabase의 publishable/secret 키 형식을 확인할 수 없습니다.");
 }
 
-const migrations = db.psql("select count(*)>=15 and bool_or(version='20261220010000') from supabase_migrations.schema_migrations;");
-if (migrations.status !== 0 || migrations.stdout.trim() !== "t") fail("로컬 DB에 마이그레이션 15개가 적용돼 있지 않습니다.");
+const migrations = db.psql("select count(*)>=16 and bool_or(version='20261220010000') and bool_or(version='20261221010000') from supabase_migrations.schema_migrations;");
+if (migrations.status !== 0 || migrations.stdout.trim() !== "t") fail("로컬 DB에 마이그레이션 16개가 적용돼 있지 않습니다.");
 
 // 테스트 데이터는 이 접두사로만 만들고 이 접두사로만 지운다.
 const runId = randomBytes(4).toString("hex");

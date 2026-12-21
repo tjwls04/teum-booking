@@ -157,7 +157,10 @@ for (const action of ["cancel", "confirm", "create", "expire"]) {
         const next = db.online("11:00");
         const check = { sql: await verify(db, b) };
         const ops = {
-          cancel: { sql: `select public.customer_cancel('${b.token}')->>'cancelResult'`, result: "cancelled" },
+          cancel: {
+            sql: `select public.customer_cancel('${b.token}')->>'cancelResult'`,
+            result: "cancelled",
+          },
           confirm: {
             role: "a",
             sql: `select public.r7_record('${b.shop}','${id}',1,'confirm',5000,null,true,'${randomUUID()}')`,
@@ -174,7 +177,9 @@ for (const action of ["cancel", "confirm", "create", "expire"]) {
         const op = ops[action];
         const results = await db.ordered(...(first ? [op, check] : [check, op]));
         assert.deepEqual(results, first ? [op.result, "verified"] : ["verified", op.result]);
-        await db.expect(`select count(*)=1 and bool_and(booking_id='${id}') from lookup_private.session_bookings`);
+        await db.expect(
+          `select count(*)=1 and bool_and(booking_id='${id}') from lookup_private.session_bookings`,
+        );
         const closed = ["cancel", "expire"].includes(action);
         await db.check({
           bookings: action === "create" ? 2 : 1,
@@ -238,7 +243,9 @@ for (const logoutFirst of [true, false]) {
       await db.expect(
         `select count(*)=1 and bool_and(shop_id='${b.shop}') from lookup_private.sessions where revoked_at is null`,
       );
-      await db.expect(`select count(*)=1 and bool_and(shop_id='${b.shop}') from lookup_private.session_bookings`);
+      await db.expect(
+        `select count(*)=1 and bool_and(shop_id='${b.shop}') from lookup_private.session_bookings`,
+      );
     }));
 }
 
@@ -284,7 +291,9 @@ test("FIND-65 · 다른 브라우저의 실코드 오답 5회와 발송 승인",
     await db.blocked(first, [next]);
     await first.query("commit");
     assert.equal(await next.finish(), "accepted");
-    await db.expect("select blocked_until>now() and cardinality(failures)=5 from lookup_private.rate_limits where kind=6");
+    await db.expect(
+      "select blocked_until>now() and cardinality(failures)=5 from lookup_private.rate_limits where kind=6",
+    );
     await db.expect(`select failed_count=1 from lookup_private.flows where id='${b.flow}'`);
     await db.expect(`select code_hmac is null from lookup_private.flows where id='${second.flow}'`);
     await db.expect("select sum(used)=2 from lookup_private.send_budgets");
@@ -303,7 +312,9 @@ for (const claimFirst of [true, false]) {
       for (let i = 0; i < 4; i++) assert.equal(await db.execute({ sql: await wrong() }), "invalid");
       await db.expect(`select cardinality(failures)=4 and blocked_until is null
         from lookup_private.rate_limits where kind=6 and subject=${h(active.number)}`);
-      const id = await db.query(`select id from lookup_private.send_attempts where flow_id='${pending.flow}'`);
+      const id = await db.query(
+        `select id from lookup_private.send_attempts where flow_id='${pending.flow}'`,
+      );
       const claim = { sql: `select public.lookup_claim_send('${id}','${pending.flow}',1) is not null` };
       const fifth = { sql: await wrong() };
       // ordered observes the wait through pg_blocking_pids before committing the leader.
@@ -324,3 +335,92 @@ for (const claimFirst of [true, false]) {
       await db.check();
     }));
 }
+
+const sessionArgs = (b) => `${h(60)},${h(41)},${h(61)},'s56-${b.shop}'`;
+const listing = (b) => `public.lookup_list(${sessionArgs(b)},${h(62)})`;
+const logout = (b) => `select public.lookup_logout(${sessionArgs(b)},false)`;
+for (const action of ["logout", "replace", "cancel", "confirm", "move", "expire", "logout-replace"]) {
+  for (const first of [true, false]) {
+    test(`FIND-17/61 F · ${action} · 조회/종료 선행 ${first}`, () =>
+      run(async (db) => {
+        const b = await booking(db, false, 0, true);
+        await approve(db, b);
+        assert.equal(await db.execute({ sql: await verify(db, b) }), "verified");
+        const id = await db.query("select id from public.bookings");
+        let op;
+        if (action.endsWith("replace")) {
+          const other = await booking(db, true);
+          await approve(db, other);
+          op = { sql: await verify(db, other, 70), result: "verified" };
+        } else if (action === "logout") op = { sql: logout(b), result: "t" };
+        else if (action === "cancel")
+          op = { sql: `select public.customer_cancel('${b.token}')->>'cancelResult'`, result: "cancelled" };
+        else if (action === "confirm")
+          op = {
+            role: "a",
+            sql: `select public.r7_record('${b.shop}','${id}',1,'confirm',5000,null,true,'${randomUUID()}')`,
+            result: "deposit_verified",
+          };
+        else if (action === "move")
+          op = {
+            role: "a",
+            sql: `select 'ok' from public.r6_change('${b.shop}','${id}',1,'move',${db.time("14:00")},null,'${randomUUID()}')`,
+            result: "ok",
+          };
+        else {
+          await db.query("update public.bookings set deposit_due_at=created_at");
+          op = {
+            role: "postgres",
+            sql: `${lockShop(b.shop)};select r7_private.expire_shop('${b.shop}',clock_timestamp(),100)`,
+            result: "1\n1",
+          };
+        }
+        const read = {
+          sql:
+            action === "logout-replace"
+              ? logout(b)
+              : `select coalesce(j#>>'{upcoming,0,status}',j#>>'{ended,0,status}',j->>'status') from (select ${listing(b)} j) x`,
+        };
+        const values = await db.ordered(...(first ? [read, op] : [op, read]));
+        assert.equal(values[first ? 1 : 0], op.result);
+        const after = {
+          logout: "expired",
+          replace: "expired",
+          confirm: "confirmed",
+          move: "pending_deposit",
+          cancel: "cancelled",
+          expire: "expired",
+          "logout-replace": "t",
+        };
+        assert.equal(
+          values[first ? 0 : 1],
+          first && !["expire", "logout-replace"].includes(action) ? "pending_deposit" : after[action],
+        );
+        if (action.endsWith("replace"))
+          await db.expect(
+            `select count(*)=1 and bool_and(token_hash=${h(70)}) from lookup_private.sessions where revoked_at is null`,
+          );
+        if (action === "move")
+          await db.expect(
+            `select (${listing(b)}#>>'{upcoming,0,startsAt}')::timestamptz=${db.time("14:00")}`,
+          );
+      }));
+  }
+}
+test("FIND-16 F · 목록의 샵 잠금 대기 중 세션 만료", () =>
+  run(async (db) => {
+    const b = await booking(db);
+    await approve(db, b);
+    assert.equal(await db.execute({ sql: await verify(db, b) }), "verified");
+    const [owner, reader] = await db.connect(["postgres", "service_role"]);
+    await owner.query(lockShop(b.shop));
+    await db.query(
+      "update lookup_private.sessions set issued_at=now()-interval '1799 seconds',expires_at=now()+interval '1 second'",
+    );
+    reader.start(status(listing(b)));
+    await db.blocked(owner, [reader]);
+    await db.expect("select clock_timestamp()<expires_at from lookup_private.sessions");
+    await delay(1050);
+    await owner.query("commit");
+    assert.equal(await reader.finish(), "expired");
+  }));

@@ -1,3 +1,4 @@
+import { sessions } from "./lookup-browser.mjs";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { once } from "node:events";
@@ -62,7 +63,9 @@ export async function suite({
     ) === "t",
   );
   for (const size of [31, 33]) {
-    const result = await api.rpc("lookup_admit_ip", { ...args, p_ip: `\\x${"00".repeat(size)}` }).retry(false);
+    const result = await api
+      .rpc("lookup_admit_ip", { ...args, p_ip: `\\x${"00".repeat(size)}` })
+      .retry(false);
     check(!result.error && result.data === null);
   }
   const anon = createClient(values.API_URL, values.PUBLISHABLE_KEY, {
@@ -109,7 +112,8 @@ export async function suite({
       { ...customer, name: match ? name : "다른 고객", requestKey: p.requestKey },
       p.h,
     );
-  const verify = (p, code) => post("verify", { ...customer, flow: p.flow, generation: p.generation, code }, p.h);
+  const verify = (p, code) =>
+    post("verify", { ...customer, flow: p.flow, generation: p.generation, code }, p.h);
   const age = () => query("update flows set issued_at=clock_timestamp()-interval '61 seconds'");
   const sent = async (n = 1) => {
     await until(() => records.length === n);
@@ -217,6 +221,43 @@ export async function suite({
   );
   const token = cookie.split(";")[0].split("=")[1];
   markers.push(token);
+  const session = { ...p.h, cookie: `${p.h.cookie}; ${cookie.split(";")[0]}` };
+  const list = () => post("list", { slug }, session);
+  const summary = await list();
+  check(summary.status === 200 && summary.body.upcoming.length === 2 && !summary.headers["set-cookie"]);
+  check(
+    summary.headers["cache-control"] === "private, no-store" &&
+      summary.headers["referrer-policy"] === "no-referrer",
+  );
+  check(!JSON.stringify(summary.body).includes(phone) && !JSON.stringify(summary.body).includes("가 A"));
+  check((await post("list", { slug }, { ...session, origin: "https://other.invalid" })).status === 403);
+  check((await post("list", { slug, owner: "x" }, session)).status === 400);
+  const staleLogout = await post("logout", { slug }, { ...session, "x-lookup-context": hex() });
+  check(staleLogout.status === 401 && !staleLogout.headers["set-cookie"]);
+  query("alter function public.lookup_list(bytea,bytea,bytea,text,bytea) rename to lookup_temporarily_down");
+  check((await list()).status === 503);
+  query("alter function public.lookup_temporarily_down(bytea,bytea,bytea,text,bytea) rename to lookup_list");
+  query("notify pgrst,'reload schema'");
+  let restored = await list();
+  for (let i=0; i<10 && restored.status===503; i++) {
+    await delay(200);
+    restored=await list();
+  }
+  check(restored.status===200 && restored.body.expiresAt === summary.body.expiresAt);
+  query(`with extras as (
+    insert into bookings select (jsonb_populate_record(null::bookings,to_jsonb(b)||jsonb_build_object(
+      'id',gen_random_uuid(),'idempotency_key',gen_random_uuid(),'confirmation_token_hash',sha256(uuid_send(gen_random_uuid())),
+      'service_name','Large fixture'))).* from (select * from bookings where customer_name='가 A' limit 1) b cross join generate_series(1,1001)
+    returning id,shop_id)
+    insert into session_bookings select s.id,s.shop_id,e.id from sessions s join extras e on e.shop_id=s.shop_id`);
+  check((await list()).body.upcoming.length === 1003);
+  query(
+    "delete from session_bookings where booking_id in(select id from bookings where service_name='Large fixture');delete from bookings where service_name='Large fixture'",
+  );
+  query("update sessions set issued_at=now()-interval '30 minutes',expires_at=now()");
+  check((await list()).status === 401);
+  const cleared = await post("logout", { slug, expiredOnly: true }, session);
+  check(cleared.status === 204 && cleared.headers["set-cookie"][0].includes("Max-Age=0"));
   check(
     JSON.stringify(good.body) === '{"status":"verified"}' &&
       query(
@@ -280,12 +321,16 @@ export async function suite({
   check(stale.status === 400 && stale.body.status === "restart");
   check((await verify(resend, wrong(fresh))).status === 429);
   check((await verify(resend, fresh)).status === 429 && count("sessions") === 0);
-  check(query("select cardinality(failures)=5 and blocked_until>now() from rate_limits where kind=6") === "t");
+  check(
+    query("select cardinality(failures)=5 and blocked_until>now() from rate_limits where kind=6") === "t",
+  );
   console.log("동일키 경합·재전송 대기·세대 교체·오답 5회 잠금 통과");
   await reset();
   const fake = await prepare();
   const fakeRes = await ask(fake, false);
-  check(fakeRes.status === 202 && fakeRes.size === result.size && fakeRes.body.message === result.body.message);
+  check(
+    fakeRes.status === 202 && fakeRes.size === result.size && fakeRes.body.message === result.body.message,
+  );
   for (let i = 0; i < 5; i++) {
     const v = await post(
       "verify",
@@ -391,7 +436,11 @@ export async function suite({
               },
               body: JSON.stringify(body),
             });
-            return { s: r.status, b: await r.json(), hidden: !document.cookie.includes("__Host-teum-lookup") };
+            return {
+              s: r.status,
+              b: await r.json(),
+              hidden: !document.cookie.includes("__Host-teum-lookup"),
+            };
           },
           { op, body, tab: tabIds[i] },
         );
@@ -417,9 +466,12 @@ export async function suite({
         await pages[i].reload();
         check((await call(i, "verify", body)).s === 400);
       }
-      check(query("select count(*) from sessions where revoked_at is null") === "1" && count("sessions") === 2);
       check(
-        query("select count(distinct context_hash)=2 and count(distinct browser_hash)=1 from sessions") === "t",
+        query("select count(*) from sessions where revoked_at is null") === "1" && count("sessions") === 2,
+      );
+      check(
+        query("select count(distinct context_hash)=2 and count(distinct browser_hash)=1 from sessions") ===
+          "t",
       );
       console.log(engine.name(), "TLS 쿠키·동시 탭·문맥 교체·재제출 거절 통과");
     } finally {
@@ -501,7 +553,10 @@ export async function suite({
   check(state() === "claimed");
   await boot();
   check(
-    (await ask(interrupted)).status === 202 && state() === "claimed" && records.length === 1 && budget() === 2,
+    (await ask(interrupted)).status === 202 &&
+      state() === "claimed" &&
+      records.length === 1 &&
+      budget() === 2,
   );
   await reset();
   const stolen = await prepare();
@@ -588,7 +643,11 @@ export async function suite({
     for (let n = 1; n <= 5; n++) {
       const realCall = () => verify(real, badCode);
       const fakeCall = () =>
-        post("verify", { ...customer, name: "다른 고객", flow: fake.flow, generation: 1, code: badCode }, fake.h);
+        post(
+          "verify",
+          { ...customer, name: "다른 고객", flow: fake.flow, generation: 1, code: badCode },
+          fake.h,
+        );
       const [a, b] = n % 2 ? [await realCall(), await fakeCall()] : [await fakeCall(), await realCall()];
       check(
         a.status === (n === 5 ? 429 : 400) &&
@@ -614,14 +673,31 @@ export async function suite({
       group[Math.ceil(group.length * 0.95) - 1].toFixed(1),
     );
   }
+  const active = await prepare();
+  await ask(active);
+  const activeResult = await verify(active, await sent());
+  const liveHeaders = {
+    ...active.h,
+    cookie:
+      active.h.cookie +
+      "; " +
+      activeResult.headers["set-cookie"].find((x) => x.startsWith("__Host-teum-lookup=")).split(";")[0],
+  };
+  query(
+    "delete from rate_limits;delete from send_budgets;delete from send_attempts;delete from flows;delete from requests",
+  );
+  records.length = 0;
   const refused = await prepare();
   await mode("refuse");
   check((await ask(refused)).status === 202);
   await until(() => state() === "uncertain");
   check(records.length === 0 && budget() === 2);
+  check((await post("list", { slug }, liveHeaders)).status === 200);
+  check((await post("logout", { slug }, liveHeaders)).status === 204);
   await mode("restore");
   check((await ask(refused)).status === 202 && records.length === 0);
   await reset();
+  await sessions({ origin, access, customer, reset, check, sent, query });
   const rotate = await prepare();
   await ask(rotate);
   const obsolete = await sent();
@@ -637,6 +713,8 @@ export async function suite({
   check(count("tickets") === 0 && count("send_attempts") === 0 && budget() === 0);
   sms.kill();
   await once(sms, "exit");
-  check((await post("prepare", { slug }, headers())).status === 404 && count("tickets") === 0 && budget() === 0);
+  check(
+    (await post("prepare", { slug }, headers())).status === 404 && count("tickets") === 0 && budget() === 0,
+  );
   console.log("연결 거부·모의 서버 중단 차단·비용 잔존 0", "suite 단언", assertions);
 }

@@ -112,7 +112,9 @@ export async function approve(db: DB, c: Config, x: Input & { id: string; shop: 
 }
 
 export async function abandon(db: DB, c: Config, x: Pick<Input, "browser" | "tab" | "flow">) {
-  const { error } = await db.rpc("lookup_abandon_flow", { p_flow: x.flow, ...browserArgs(c, x) }).retry(false);
+  const { error } = await db
+    .rpc("lookup_abandon_flow", { p_flow: x.flow, ...browserArgs(c, x) })
+    .retry(false);
   if (error) throw Error("흐름 종료 오류");
 }
 
@@ -138,4 +140,73 @@ export async function verify(db: DB, c: Config, x: Input & { code: string; conte
     return { status } as const;
   if (data !== "verified" || !check.matched) throw Error("인증 결과 오류");
   return { status: "verified", token: token.toString("hex") } as const;
+}
+
+import type { LookupBooking, LookupList } from "./types";
+
+function summary(item: unknown): LookupBooking {
+  const b = item as LookupBooking;
+  if (
+    !b ||
+    !uuid(b.bookingId) ||
+    typeof b.serviceName !== "string" ||
+    !b.serviceName ||
+    typeof b.startsAt !== "string" ||
+    !Number.isFinite(Date.parse(b.startsAt)) ||
+    !["pending_deposit", "confirmed", "completed", "no_show", "cancelled", "expired"].includes(b.status) ||
+    !["not_required", "awaiting_transfer", "reported", "verified"].includes(b.depositStatus)
+  )
+    throw Error("목록 형식 오류");
+  const { bookingId, serviceName, startsAt, status, depositStatus } = b;
+  return { bookingId, serviceName, startsAt, status, depositStatus };
+}
+
+export function listResult(value: unknown): LookupList {
+  const { status, serverNow, expiresAt, upcoming, ended } = value as LookupList;
+  if (
+    status !== "authenticated" ||
+    typeof serverNow !== "string" ||
+    typeof expiresAt !== "string" ||
+    !Number.isFinite(Date.parse(serverNow)) ||
+    !Number.isFinite(Date.parse(expiresAt)) ||
+    !Array.isArray(upcoming) ||
+    !Array.isArray(ended)
+  )
+    throw Error("목록 응답 오류");
+  return { status, serverNow, expiresAt, upcoming: upcoming.map(summary), ended: ended.map(summary) };
+}
+
+export async function sessionRequest(
+  db: DB,
+  op: "list" | "logout",
+  x: {
+    slug: string;
+    token: Buffer;
+    browser: Buffer;
+    context: Buffer;
+    ip: Buffer;
+    expiredOnly: boolean;
+  },
+) {
+  const { p_token, p_binding } = sessionValues(x.token);
+  const proof = {
+    p_token,
+    p_browser: bytea(sha(x.browser)),
+    p_context: bytea(sha(x.context)),
+    p_slug: x.slug,
+  };
+  const limit = await db.rpc("lookup_admit_session", { ...proof, p_op: op, p_ip: bytea(x.ip) }).retry(false);
+  if (limit.error || typeof limit.data !== "boolean") throw Error("인입 확인 실패");
+  if (!limit.data) return { status: "limited" } as const;
+  if (op === "logout") {
+    const { data, error } = await db
+      .rpc("lookup_logout", { ...proof, p_expired_only: x.expiredOnly })
+      .retry(false);
+    if (error || typeof data !== "boolean") throw Error("종료 결과 불명");
+    return data ? ({ status: "closed" } as const) : ({ status: "expired" } as const);
+  }
+  const { data, error } = await db.rpc("lookup_list", { ...proof, p_binding }).retry(false);
+  if (error) throw Error("조회 실패");
+  if (data?.status === "expired") return { status: "expired" } as const;
+  return listResult(data);
 }

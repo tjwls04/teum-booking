@@ -19,3 +19,28 @@ it.each(["55P03", "40P01", "", "23514"])("장애·통신 불명 시 반복 금�
   await expect(admission(fn, true)).rejects.toThrow();
   expect(fn).toHaveBeenCalledTimes(1);
 });
+
+import { listResult } from "../../lib/booking-lookup/server";
+it("FIND-02/40 빈 목록과 오류를 구별하고 허용한 필드만 반환", () => {
+  const empty = {
+    status: "authenticated",
+    serverNow: new Date().toISOString(),
+    expiresAt: new Date().toISOString(),
+    upcoming: [],
+    ended: [],
+  };
+  expect(listResult(empty)).toEqual(empty);
+  for (const bad of [null, {}, { ...empty, ended: null }, { ...empty, upcoming: [{}] }])
+    expect(() => listResult(bad)).toThrow();
+  const item = {
+    bookingId: "00000000-0000-4000-8000-000000000001",
+    startsAt: empty.serverNow,
+    serviceName: "시술",
+    status: "confirmed",
+    depositStatus: "not_required",
+  };
+  expect(listResult({ ...empty, token: "secret", upcoming: [{ ...item, phone: "hidden" }] })).toEqual({
+    ...empty,
+    upcoming: [item],
+  });
+});

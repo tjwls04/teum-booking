@@ -11,10 +11,18 @@ import {
   prepareKey,
   readJson,
 } from "../../../../lib/booking-lookup/security";
-import { abandon, approve, lookupClient, shopId, verify } from "../../../../lib/booking-lookup/server";
+import {
+  abandon,
+  approve,
+  lookupClient,
+  shopId,
+  verify,
+  sessionRequest,
+} from "../../../../lib/booking-lookup/server";
 import { dispatch, ready } from "../../../../lib/booking-lookup/sms";
 
 export const runtime = "nodejs";
+const sessionCookie = "__Host-teum-lookup";
 const browserCookie = "__Host-teum-lookup-browser";
 const cookie = { httpOnly: true, secure: true, sameSite: "strict", path: "/" } as const;
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -41,7 +49,8 @@ async function padded(start: number, response: NextResponse) {
 
 export async function POST(req: NextRequest, { params }: RouteContext<"/api/booking-lookup/[operation]">) {
   const { operation } = await params;
-  if (!["prepare", "request", "resend", "verify", "abandon"].includes(operation)) return closed();
+  if (!["prepare", "request", "resend", "verify", "abandon", "list", "logout"].includes(operation))
+    return closed();
   try {
     const c = lookupSettings();
     if (c === "unavailable") return unavailable();
@@ -54,6 +63,31 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
     const fields = (...keys: string[]) =>
       Object.keys(body).length === keys.length && keys.every((k) => Object.hasOwn(body, k));
     const raw = req.cookies.get(browserCookie)?.value;
+    if (operation === "list" || operation === "logout") {
+      const ctx = req.headers.get("x-lookup-context");
+      const token = req.cookies.get(sessionCookie)?.value;
+      const expiredOnly = operation === "logout" && body.expiredOnly === true;
+      if (!validSlug(body.slug) || !(expiredOnly ? fields("slug", "expiredOnly") : fields("slug")))
+        return bad();
+      if (!hex32(ctx) || ctx === tabHex) return json({ status: "forbidden" }, 403);
+      if (!hex32(raw) || !hex32(token)) return json({ status: "expired" }, 401);
+      const result = await sessionRequest(lookupClient(c), operation, {
+        slug: body.slug,
+        ip,
+        browser: Buffer.from(raw, "hex"),
+        token: Buffer.from(token, "hex"),
+        context: Buffer.from(ctx, "hex"),
+        expiredOnly,
+      });
+      if (result.status === "limited") return limited();
+      if (result.status === "expired") return json(result, 401);
+      if (result.status === "closed") {
+        const res = new NextResponse(null, { status: 204, headers });
+        res.cookies.set(sessionCookie, "", { ...cookie, maxAge: 0 });
+        return res;
+      }
+      return json(result);
+    }
     if ((raw !== undefined && !hex32(raw)) || (!raw && operation !== "prepare")) return restart();
     const tab = Buffer.from(tabHex, "hex");
     const browser = raw ? Buffer.from(raw, "hex") : randomBytes(32);
@@ -71,7 +105,11 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
       const first = fields("slug");
       if (
         !first &&
-        (!raw || !fields("slug", "flow", "generation") || !uuid(flow) || !generation(gen) || gen === 2147483647)
+        (!raw ||
+          !fields("slug", "flow", "generation") ||
+          !uuid(flow) ||
+          !generation(gen) ||
+          gen === 2147483647)
       )
         return bad();
       const shop = await shopId(db, slug);
@@ -102,7 +140,13 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
         ctx === tabHex
       )
         return bad();
-      const v = await verify(db, c, { ...common, flow, gen, code: body.code, context: Buffer.from(ctx, "hex") });
+      const v = await verify(db, c, {
+        ...common,
+        flow,
+        gen,
+        code: body.code,
+        context: Buffer.from(ctx, "hex"),
+      });
       if (v.status === "restart") return padded(start, restart());
       if (v.status === "unavailable") return padded(start, unavailable());
       if (v.status === "limited") return padded(start, limited());
@@ -111,7 +155,7 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
       if (v.status !== "verified")
         return padded(start, json({ status: "invalid", message: "인증번호가 맞지 않거나 만료됐어요." }, 400));
       const res = json({ status: "verified" });
-      res.cookies.set("__Host-teum-lookup", v.token, { ...cookie, maxAge: 1800 });
+      res.cookies.set(sessionCookie, v.token, { ...cookie, maxAge: 1800 });
       res.cookies.set(browserCookie, browser.toString("hex"), { ...cookie, maxAge: 86400 });
       return res;
     }

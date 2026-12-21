@@ -166,6 +166,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
-      - name: Verify D+E migration upgrade and permissions on disposable PostgreSQL
+      - name: Verify lookup migrations 14 to 15 to 16 and permissions on disposable PostgreSQL
         run: node scripts/lookup-upgrade.mjs
       - run: npm run test:lookup
