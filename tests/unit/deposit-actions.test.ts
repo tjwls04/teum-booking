@@ -103,7 +103,7 @@ describe("recordDeposit", () => {
   it.each([
     ["r7_stale", {}, "그사이 예약이나 입금 상태가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."],
     ["r7_state", {}, "현재 상태에서는 이 처리를 기록할 수 없어요."],
-    ["r7_missing", {}, "이 예약의 입금 상태를 바꿀 권한이 없어요."],
+    ["r7_missing", {}, "예약을 찾을 수 없거나 입금 상태를 변경할 수 없어요."],
     ["r7_amount", { operation: "refund", amount: "5001", reason: "고객 요청" }, "기록한 입금액에서 이전 환불액을 뺀 금액을 넘길 수 없어요."],
     ["r7_reason", { amount: "3000" }, "입금액이 예약금과 다르면 사유를 입력해 주세요."],
     ["r7_duplicate", { amount: "3000", reason: "부족 입금" }, "같은 금액과 사유가 이미 기록됐어요."],
@@ -125,9 +125,13 @@ describe("recordDeposit", () => {
     expect(await record()).toEqual({ state: { error: "처리 결과를 확인할 수 없어요." } });
   });
 
-  it("소유권 오류는 권한 안내, 그 밖의 오류는 일반 안내로 바꾼다", async () => {
+  // P3-02: 다른 샵의 예약(소유권 오류)과 없는 예약(r7_missing)은 같은 문구로 보여 존재 여부를 드러내지 않는다.
+  it("소유권 오류는 미발견과 같은 안내, 그 밖의 오류는 일반 안내로 바꾼다", async () => {
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "r4_owner" } });
-    expect(await record()).toEqual({ state: { error: "이 예약의 입금 상태를 바꿀 권한이 없어요." } });
+    const owner = await record();
+    mocks.rpc.mockResolvedValueOnce({ data: "r7_missing", error: null });
+    expect(await record()).toEqual(owner);
+    expect(owner).toEqual({ state: { error: "예약을 찾을 수 없거나 입금 상태를 변경할 수 없어요." } });
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "XX000", message: "internal detail" } });
     expect(await record()).toEqual({ state: { error: "저장 결과를 확인하지 못했어요. 같은 화면에서 다시 시도해 주세요." } });
   });

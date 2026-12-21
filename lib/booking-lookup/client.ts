@@ -63,7 +63,12 @@ export function lookupClient(slug: string, hide: () => void) {
       sessionStorage.removeItem(`${key}:ending`);
     } catch {}
   }
-  async function send<T>(op: string, body: object, ctx = ""): Promise<T | Failure> {
+  async function send<T>(
+    op: string,
+    body: object,
+    ctx = "",
+    answered?: (r: Response) => void,
+  ): Promise<T | Failure> {
     try {
       const r = await fetch(`/api/booking-lookup/${op}`, {
         method: "POST",
@@ -80,6 +85,7 @@ export function lookupClient(slug: string, hide: () => void) {
       });
       if (r.status === 204) return { status: "closed" } as T;
       const data = await r.json();
+      answered?.(r);
       if (r.ok) return data;
       return typeof data?.status === "string" ? data : unavailable;
     } catch {
@@ -125,12 +131,17 @@ export function lookupClient(slug: string, hide: () => void) {
           prior ? { slug, flow: prior.flow, generation: prior.generation } : { slug },
         ),
       ),
-    request: (contact: Contact, prepared: Prepared) =>
-      send<Receipt>(prepared.generation === 1 ? "request" : "resend", {
-        slug,
-        ...contact,
-        requestKey: prepared.requestKey,
-      }),
+    /**
+     * `serverTime` gets the server's current time from the answer's header. A replayed request key returns the
+     * original receipt, whose deadlines may be well past, so the countdown must not start from the receipt.
+     */
+    request: (contact: Contact, prepared: Prepared, serverTime?: (at: string | null) => void) =>
+      send<Receipt>(
+        prepared.generation === 1 ? "request" : "resend",
+        { slug, ...contact, requestKey: prepared.requestKey },
+        "",
+        (r) => serverTime?.(r.headers.get("X-Lookup-Server-Time")),
+      ),
     abandon: (flow: string) => send<{ status: "closed" }>("abandon", { flow }),
     list,
     async action(op: CustomerAction, bookingId: string): Promise<LookupDetail | Failure> {

@@ -192,16 +192,33 @@ export async function suite({
   const first = await prepare();
   const p = await prepare();
   check(p.flow !== first.flow && count("tickets") === 0 && count("flows") === 0 && budget() === 0);
+  const dbNow = () => Number(query("select floor(extract(epoch from clock_timestamp())*1000)"));
+  const askedAt = dbNow(),
+    sentAt = Date.now();
   const result = await ask(p);
-  check(result.status === 202);
+  const answeredAt = dbNow(),
+    gotAt = Date.now();
+  // P2-01: the code is issued at database time within the request; expiresAt is exactly 3 minutes later.
+  const issuedAt = Date.parse(result.body.expiresAt) - 180000;
+  check(result.status === 202 && !("serverNow" in result.body));
+  check(askedAt <= issuedAt && issuedAt <= answeredAt && Date.parse(result.body.resendAt) - issuedAt === 60000);
+  // NEW-P2-01: the current server time is a fixed-length header, never before the issue, read within the request.
+  const stamped = result.headers["x-lookup-server-time"];
+  check(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(stamped));
+  check(Date.parse(stamped) >= issuedAt && sentAt <= Date.parse(stamped) && Date.parse(stamped) <= gotAt);
   const code = await sent();
   // Compare real verify challenge to an independent implementation, without retrieving the stored MAC.
   const u = (s) => Buffer.from(s.replaceAll("-", ""), "hex");
   const proofHex = await witness(p, u, code);
   markers.push(proofHex);
   await until(() => state() === "accepted");
+  const replayedAt = Date.now();
   const retry = await ask(p);
   check(retry.status === 202 && JSON.stringify(result.body) === JSON.stringify(retry.body));
+  // NEW-P2-01: the replayed body keeps the original deadlines; only the header tells the current server time.
+  const restamped = retry.headers["x-lookup-server-time"];
+  check(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(restamped) && Date.parse(restamped) >= replayedAt);
+  check(Date.parse(restamped) > Date.parse(stamped));
   check((await ask(p, false)).status === 400 && budget() === 2 && records.length === 1);
   check((await verify(p, wrong(code))).status === 400 && query("select failed_count from flows") === "1");
   const both = await Promise.all([verify(p, code), verify(p, code)]);
@@ -609,7 +626,8 @@ export async function suite({
           r.body.generation === 1 &&
           Object.keys(r.body).join() === Object.keys(result.body).join() &&
           !r.headers["set-cookie"] &&
-          Date.parse(r.body.expiresAt) - Date.parse(r.body.resendAt) === 120000,
+          Date.parse(r.body.expiresAt) - Date.parse(r.body.resendAt) === 120000 &&
+          r.headers["x-lookup-server-time"]?.length === 24,
       );
       if (i) groups[Number(slow) * 2 + Number(match)].push(r.ms);
       if (match) {
@@ -628,7 +646,8 @@ export async function suite({
         maskedSample.body.generation === 1 &&
         !maskedSample.headers["set-cookie"] &&
         Object.keys(maskedSample.body).join() === Object.keys(result.body).join() &&
-        Date.parse(maskedSample.body.expiresAt) - Date.parse(maskedSample.body.resendAt) === 120000,
+        Date.parse(maskedSample.body.expiresAt) - Date.parse(maskedSample.body.resendAt) === 120000 &&
+        maskedSample.headers["x-lookup-server-time"]?.length === 24,
     );
     if (i) groups[4 + Number(slow)].push(maskedSample.ms);
     check(budget() === 2 && records.length === 1 && count("send_attempts") === 1);

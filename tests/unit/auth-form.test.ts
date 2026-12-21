@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { passwordHint, readEmail, readPassword, validateNewPassword } from "../../lib/auth/form";
+import { passwordHint, passwordTooLong, readEmail, readPassword, validateNewPassword } from "../../lib/auth/form";
 import { isBusinessUser } from "../../lib/auth/business-user";
 import type { User } from "@supabase/supabase-js";
 
@@ -25,12 +25,12 @@ describe("validateNewPassword", () => {
 
   it("UTF-8 72바이트는 허용하고 73바이트는 거절한다", () => {
     expect(ok("가".repeat(24))).toBeNull();
-    expect(ok(`${"가".repeat(24)}a`)).toEqual({ field: "password", message: passwordHint });
+    expect(ok(`${"가".repeat(24)}a`)).toEqual({ field: "password", message: passwordTooLong });
   });
 
   it("ASCII 72자는 허용하고 73자는 거절한다", () => {
     expect(ok("a".repeat(72))).toBeNull();
-    expect(ok("a".repeat(73))).toEqual({ field: "password", message: passwordHint });
+    expect(ok("a".repeat(73))).toEqual({ field: "password", message: passwordTooLong });
   });
 
   it("이모지처럼 2 UTF-16 단위인 문자도 코드 포인트 하나로 센다", () => {
@@ -38,7 +38,25 @@ describe("validateNewPassword", () => {
     expect(ok("😀".repeat(11))).toEqual({ field: "password", message: passwordHint });
     // 18 * 4 = 72바이트 허용, 19 * 4 = 76바이트 거절
     expect(ok("😀".repeat(18))).toBeNull();
-    expect(ok("😀".repeat(19))).toEqual({ field: "password", message: passwordHint });
+    expect(ok("😀".repeat(19))).toEqual({ field: "password", message: passwordTooLong });
+  });
+
+  // P3-01: 문자를 섞으면 72자·24자보다 적은 글자에서 72바이트에 닿는다. 기준은 그대로다.
+  it("혼합 문자는 72바이트까지 허용하고 넘으면 바이트 안내를 보여 준다", () => {
+    expect(ok(`${"가".repeat(20)}${"a".repeat(12)}`)).toBeNull(); // 60 + 12 = 72바이트, 32자
+    expect(ok(`${"가".repeat(20)}${"a".repeat(13)}`)).toEqual({ field: "password", message: passwordTooLong });
+    expect(ok(`${"😀".repeat(10)}${"가".repeat(10)}${"a".repeat(2)}`)).toBeNull(); // 40 + 30 + 2 = 72바이트
+    expect(ok(`${"😀".repeat(10)}${"가".repeat(10)}${"a".repeat(3)}`)).toEqual({ field: "password", message: passwordTooLong });
+    // 짧으면서 긴 경우는 없다: 11자 이하는 최대 44바이트라 항상 길이 안내다.
+    expect(ok("😀".repeat(11))).toEqual({ field: "password", message: passwordHint });
+  });
+
+  it("안내 문구는 영문·숫자 72자, 한글 24자와 섞을 때 달라짐을, 오류는 72바이트를 알린다", () => {
+    expect(passwordHint).toBe(
+      "12자 이상 입력해 주세요. 영문·숫자만 사용하면 최대 72자, 한글만 사용하면 최대 24자까지 입력할 수 있어요. 문자를 섞거나 이모지를 사용하면 최대 글자 수가 달라져요.",
+    );
+    expect(passwordTooLong).toContain("최대 72바이트");
+    expect(ok(`${"a".repeat(11)}1`.repeat(6))).toBeNull(); // 영문·숫자 72자
   });
 
   it("확인 입력이 다르면 confirmPassword 필드 오류를 반환한다", () => {

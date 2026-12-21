@@ -253,7 +253,7 @@ J 전 승인된 DB에서 R7과 다른 고유 작업명으로 종류별 매분 �
 | 작업 | 입력 | 결과 |
 | --- | --- | --- |
 | prepare | 최초 `slug`, 재전송 준비는 `slug, flow, generation` | 200 및 `flow, generation, requestKey`. 해당 slug의 shops.id만 확인한다. OTP·티켓·비용 기록 없음 |
-| request / resend | `slug, name, phone, requestKey` | admit_ip 커밋 후 request. 공통 202와 `status, flow, generation, expiresAt, resendAt, message`. 원래 DB issued 기준 180초·60초 |
+| request / resend | `slug, name, phone, requestKey` | admit_ip 커밋 후 request. 공통 202와 본문 `status, flow, generation, expiresAt, resendAt, message`. expiresAt·resendAt은 해당 세대의 원래 DB issued 기준 180초·60초이고, 같은 요청키를 다시 보내면 본문 전체가 그대로 반복된다. 응답 시점의 서버 시각은 `X-Lookup-Server-Time` 헤더(고정 길이 ISO, DB issued 이상)로만 보낸다. 화면은 단말 시계 대신 이 헤더와 performance.now()로 남은 시간을 센다 |
 | verify | `slug, name, phone, flow, generation, code` | admit_ip → 샵 확인 → challenge 비교 → verify. 성공은 200 및 `{"status":"verified"}`와 세션 쿠키 |
 | abandon | `flow` | abandon_flow로 인증 전 흐름만 종료하고 204. 이미 종료됐거나 증명이 다른 경우도 같은 응답 |
 

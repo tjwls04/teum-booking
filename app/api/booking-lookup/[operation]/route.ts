@@ -47,6 +47,16 @@ async function padded(start: number, response: NextResponse) {
   return response;
 }
 
+/**
+ * The server's time as it answers, for the browser to count the code's deadlines on its monotonic clock. It is
+ * never earlier than the database issue time, so a fresh code is never shown as valid longer than the database
+ * allows even if this server's clock lags. Fixed-length ISO keeps matched, unmatched and blocked answers the same size.
+ */
+function stamp(issued: number, res: NextResponse) {
+  res.headers.set("X-Lookup-Server-Time", new Date(Math.max(Date.now(), issued)).toISOString());
+  return res;
+}
+
 export async function POST(req: NextRequest, { params }: RouteContext<"/api/booking-lookup/[operation]">) {
   const { operation } = await params;
   if (
@@ -202,6 +212,8 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
         ),
       );
     const { issued, send } = result;
+    // A replayed request key returns the original issue time, so the body stays the same on every replay.
+    // The current server time therefore goes in a header (see stamp), never in the body.
     const res = json(
       {
         status: "accepted",
@@ -215,7 +227,7 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/api/book
       202,
     );
     after(() => dispatch(send));
-    return padded(start, res);
+    return stamp(issued, await padded(start, res));
   } catch {
     return json({ status: "unavailable", message: "처리 결과를 확인할 수 없어요." }, 503);
   }

@@ -43,7 +43,7 @@ for (const [field, value, recover] of [
     await expect(owner.getByText("저장했어요.")).toBeVisible();
 
     try {
-      if (recover) await page.getByRole("button", { name: "예약 결과 다시 확인" }).click();
+      if (recover) await page.getByRole("button", { name: "예약 신청 다시 확인" }).click();
       else { await submitButton(page, tenantA.paid).click(); await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click(); }
       await expect(page.getByRole("alert").filter({ hasText: "시술 또는 예약 조건이 변경됐어요." })).toBeVisible();
       const consent = page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ });

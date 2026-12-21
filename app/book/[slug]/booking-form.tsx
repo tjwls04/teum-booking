@@ -11,7 +11,7 @@ import styles from "../booking.module.css";
 type Consent = { terms: string; accountRevision?: string };
 type Envelope = { token: string; booking: BookingRequest } & Partial<Consent>;
 type Times = { key: string; value: string[]; error?: string };
-const failed = "예약이 됐는지 아직 확인하지 못했어요. ‘예약 결과 다시 확인’을 눌러 주세요.";
+const failed = "예약이 됐는지 아직 확인하지 못했어요. ‘예약 신청 다시 확인’을 눌러 주세요.";
 
 function newToken() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -289,11 +289,12 @@ export function BookingForm({ slug, lookup }: { slug: string; lookup:boolean }) 
           }}>내 예약 찾기 →</a></p>}
         {pending ? (
           <section className={styles.section} aria-busy={busy}>
-            <h2 className="font-bold text-pine">보낸 예약 신청 확인</h2>
-            <p className="text-muted">선택한 시간은 {seoulClock(pending.booking.start)}입니다. 앞서 보낸 신청의 결과를 확인해요. 예약이 두 번 잡히지 않아요.</p>
+            <h2 className="font-bold text-pine">예약 신청 내역 확인</h2>
+            <p className="text-muted">선택한 시간은 {seoulClock(pending.booking.start)}입니다.</p>
+            <p className="text-muted">앞서 보낸 예약 신청을 다시 확인해요. 아직 접수되지 않았다면 같은 내용으로 예약을 진행해요. 중복으로 예약되지 않아요.</p>
             {requestNotice}
             <button className="auth-button" type="button" disabled={busy} onClick={() => void transmit(pending)}>
-              {busy ? "확인 중…" : "예약 결과 다시 확인"}
+              {busy ? "확인 중…" : "예약 신청 다시 확인"}
             </button>
           </section>
         ) : (

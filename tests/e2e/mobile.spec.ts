@@ -120,7 +120,7 @@ test("E2E-18 WEB-07 · 입금 알림 후 취소 응답 유실과 링크 재확�
   expect(await eventTypes(booking.id)).toEqual(["created", "deposit_reported", "cancelled"]);
 });
 
-test("E2E-24 · 모바일 예약금 상세에서 받을 예약금·실제 입금액·초과 입금액·환불 차감 후 금액 구분 (PAY-09~11)", async ({ open, tenantA }) => {
+test("E2E-24 · 모바일 예약금 상세에서 예약 시 정한 예약금·실제 입금액·초과 입금액·환불 차감 후 금액 구분 (PAY-09~11)", async ({ open, tenantA }) => {
   const page = await open();
   const { customer } = await bookAsCustomer(page, tenantA, { service: tenantA.paid, day: tenantA.claimDay(), time: "11:00" });
   const booking = await bookingOf(tenantA, customer.name);
@@ -149,6 +149,7 @@ test("E2E-24 · 모바일 예약금 상세에서 받을 예약금·실제 입금
   await confirm.getByLabel("처리 사유").fill("먼저 확인한 입금액");
   await save(confirm, "입금 확인 저장");
   await expect(detailValue("기록된 입금액")).toHaveText("6,000원 · 차이 기록");
+  await expect(detailValue("예약 시 정한 예약금")).toHaveText("5,000원");
   await expect(detailValue("초과 입금액")).toHaveText("1,000원");
   await expectMobileLayout(owner);
 
@@ -162,6 +163,7 @@ test("E2E-24 · 모바일 예약금 상세에서 받을 예약금·실제 입금
   await receipt.getByLabel("처리 사유").fill("은행 내역 다시 확인");
   await save(receipt, "종료된 예약의 입금 기록 저장");
   await expect(detailValue("초과 입금액")).toHaveText("1,500원");
+  await expect(detailValue("예약 시 정한 예약금")).toHaveText("5,000원");
 
   const refund = await operation("환불 기록");
   await refund.getByLabel("실제 환불 금액 (원)").fill("1500");
@@ -169,7 +171,8 @@ test("E2E-24 · 모바일 예약금 상세에서 받을 예약금·실제 입금
   await save(refund, "환불 기록 저장");
 
   await expect(detailValue("추가 확인")).toHaveText("처리 기록됨");
-  await expect(detailValue("받을 예약금")).toHaveText("5,000원");
+  await expect(detailValue("예약 시 정한 예약금")).toHaveText("5,000원");
+  await expect(owner.getByText("받을 예약금", { exact: true })).toHaveCount(0);
   await expect(detailValue("확인된 입금액")).toHaveText("6,500원");
   await expect(detailValue("초과 입금액")).toHaveText("1,500원");
   await expect(detailValue("환불액을 뺀 입금액")).toHaveText("5,000원");

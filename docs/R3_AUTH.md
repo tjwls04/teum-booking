@@ -4,7 +4,7 @@
 
 기존 `.env.local`에 연결된 개발 프로젝트에서 설정한다.
 
-1. Supabase Authentication의 이메일 공급자에서 이메일·비밀번호 가입과 **Confirm email**을 켠다. 이 설정이 이메일 소유 확인을 강제한다. 앱 자체의 신규 비밀번호 기준은 12자 이상, UTF-8 기준 72바이트 이하다(화면 안내: 영문 72자, 한글 24자까지). [Supabase 이메일·비밀번호 인증](https://supabase.com/docs/guides/auth/passwords)
+1. Supabase Authentication의 이메일 공급자에서 이메일·비밀번호 가입과 **Confirm email**을 켠다. 이 설정이 이메일 소유 확인을 강제한다. 앱 자체의 신규 비밀번호 기준은 12자 이상, UTF-8 기준 72바이트 이하다(화면 안내: 영문·숫자만이면 최대 72자, 한글만이면 최대 24자, 섞거나 이모지를 쓰면 달라짐. 72바이트를 넘으면 오류 문구가 1·3·4바이트 기준을 함께 안내). [Supabase 이메일·비밀번호 인증](https://supabase.com/docs/guides/auth/passwords)
 2. URL Configuration의 **Site URL**에 사용자가 열 수 있는 틈예약 개발 앱의 origin을 설정한다. 같은 Mac에서만 테스트한다면 `http://localhost:3000`을 사용할 수 있다. 끝에 슬래시를 붙이지 않는다. 이메일 링크는 이 주소에서만 시작하며, 요청에 들어온 외부 URL이나 `next`는 리다이렉트에 사용하지 않는다.
 3. Authentication의 이메일 템플릿에서 **Confirm sign up**과 **Reset password**의 링크를 아래와 같이 바꾼다. 환경을 바꿔 다시 테스트할 때는 기존 메일 대신 새 메일을 요청한다. [Supabase 이메일 템플릿](https://supabase.com/docs/guides/auth/auth-email-templates)
 

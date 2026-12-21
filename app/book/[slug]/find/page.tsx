@@ -35,7 +35,8 @@ export default async function FindPage({ params }: PageProps<"/book/[slug]/find"
           </a>
         </main>
       ) : (
-        <Finder key={slug} origin={origin} slug={slug} shop={data.name} />
+        // Server time of this render: after a reload the code countdown restarts from it, not the device clock.
+        <Finder key={slug} origin={origin} slug={slug} shop={data.name} serverNow={new Date().toISOString()} />
       )}
     </>
   );

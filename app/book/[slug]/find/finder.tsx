@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ConfirmationView } from "../../../booking-confirmation/view";
 import { type Prepared, type Receipt, lookupClient } from "../../../../lib/booking-lookup/client";
+import { type ServerClock, leftAtEarliest, leftAtLatest, serverClock } from "../../../../lib/booking-lookup/clock";
 import type { CustomerAction, LookupBooking, LookupList } from "../../../../lib/booking-lookup/types";
 import { seoulDateTime } from "../../../../lib/booking/types";
 import styles from "./find.module.css";
@@ -31,7 +32,17 @@ function deposit(b: LookupBooking) {
   return "";
 }
 
-export function Finder({ slug, shop, origin }: { slug: string; shop: string; origin: string }) {
+export function Finder({
+  slug,
+  shop,
+  origin,
+  serverNow,
+}: {
+  slug: string;
+  shop: string;
+  origin: string;
+  serverNow: string;
+}) {
   const flowKey = `lookup-flow:${slug}`;
   const api = useRef<Client | null>(null);
   const [list, setList] = useState<LookupList>();
@@ -40,6 +51,8 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
     [phone, setPhone] = useState(""),
     [code, setCode] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
+  // Countdowns use the server's time and performance.now(); `now` is a performance.now() reading.
+  const [clock, setClock] = useState<ServerClock>();
   const [busy, setBusy] = useState(true),
     [message, setMessage] = useState("");
   const [mode, setMode] = useState<"form" | "checking" | "retry" | "ending">("checking");
@@ -65,6 +78,7 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
     setPhone("");
     setCode("");
     setReceipt(undefined);
+    setClock(undefined);
     setPending(undefined);
     setLocked(false);
     try {
@@ -147,6 +161,9 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
       try {
         const saved = JSON.parse(sessionStorage.getItem(flowKey) || "null");
         if (saved?.receipt || saved?.pending) {
+          // The first reading is lost with the reload: count from this page's server time, which was read
+          // after navigation started (performance.now() 0) and before this effect ran.
+          setClock(serverClock(serverNow, 0, performance.now()));
           setReceipt(saved.receipt);
           setPending(saved.pending);
           setMessage("같은 이름과 휴대전화 번호를 다시 입력해 주세요.");
@@ -194,13 +211,19 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
       window.removeEventListener("pageshow", show);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [slug, flowKey, refresh, clear, wipe]);
+  }, [slug, flowKey, refresh, clear, wipe, serverNow]);
 
   useEffect(() => {
     if (!receipt) return;
-    tick(Date.now());
-    const handle = window.setInterval(() => tick(Date.now()), 1000);
-    return () => window.clearInterval(handle);
+    const update = () => tick(performance.now());
+    update();
+    const handle = window.setInterval(update, 1000);
+    // Background tabs throttle the interval; redraw as soon as the page is visible again.
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(handle);
+      document.removeEventListener("visibilitychange", update);
+    };
   }, [receipt]);
   useEffect(() => {
     if (message) error.current?.focus();
@@ -259,7 +282,11 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
       setPending(prepared);
       setLocked(true);
       sessionStorage.setItem(flowKey, JSON.stringify({ pending: prepared, receipt }));
-      const result = await client.request(input, prepared);
+      const sentAt = performance.now();
+      const answered: { at: string | null } = { at: null };
+      const result = await client.request(input, prepared, (at) => {
+        answered.at = at;
+      });
       if (api.current !== client) return;
       if (result.status === "unavailable") {
         setMessage(result.message || "인증번호 요청 결과를 확인하지 못했어요. ‘다시 시도하기’를 눌러 주세요.");
@@ -272,9 +299,12 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
         JSON.stringify({ receipt: result.status === "accepted" ? result : receipt }),
       );
       if (result.status === "accepted") {
+        const at = performance.now();
         setLocked(true);
+        // The header carries the server's time of this answer; a recovered receipt keeps its original deadlines.
+        setClock(serverClock(answered.at, sentAt, at) ?? serverClock(serverNow, 0, at));
         setReceipt(result);
-        tick(Date.now());
+        tick(at);
         setCode("");
         requestAnimationFrame(() => otp.current?.focus());
       } else {
@@ -320,6 +350,10 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
     [id, logout, refresh],
   );
 
+  // Expiry is counted at the latest possible server time and the resend wait at the earliest, so the screen never
+  // shows a code valid for longer, or a resend available sooner, than the server allows.
+  const expiresIn = receipt && clock ? leftAtLatest(receipt.expiresAt, clock, now) : 0;
+  const resendIn = receipt && clock ? leftAtEarliest(receipt.resendAt, clock, now) : 0;
   const reset = async () => {
     if (busy) return;
     const flow = receipt?.flow || pending?.flow;
@@ -474,15 +508,15 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
                     />
                   </label>
                   <span role="status" className="sr-only">
-                    {Date.parse(receipt.expiresAt) <= now
+                    {expiresIn <= 0
                       ? "인증번호가 만료됐어요."
-                      : Date.parse(receipt.resendAt) <= now
+                      : resendIn <= 0
                         ? "인증번호를 다시 받을 수 있어요."
                         : ""}
                   </span>
                   <small>
-                    {Date.parse(receipt.expiresAt) > now
-                      ? `남은 시간 ${countdown(Date.parse(receipt.expiresAt) - now)}`
+                    {expiresIn > 0
+                      ? `남은 시간 ${countdown(expiresIn)}`
                       : "인증번호가 만료됐어요. 다시 받아 주세요."}
                   </small>
                 </>
@@ -501,11 +535,10 @@ export function Finder({ slug, shop, origin }: { slug: string; shop: string; ori
                   type="submit"
                   className="text-link"
                   value="resend"
-                  disabled={busy || Date.parse(receipt.resendAt) > now}
+                  disabled={busy || resendIn > 0}
                 >
                   인증번호 재전송
-                  {Date.parse(receipt.resendAt) > now &&
-                    ` (${countdown(Date.parse(receipt.resendAt) - now)})`}
+                  {resendIn > 0 && ` (${countdown(resendIn)})`}
                 </button>
               )}
               {(receipt || pending) && (

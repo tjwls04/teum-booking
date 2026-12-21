@@ -8,7 +8,7 @@ import { isUuid, type SettingsState } from "../../../lib/dashboard/settings";
 
 const messages: Record<string, string> = {
   r7_input: "직접 확인 여부, 금액과 사유를 입력해 주세요.",
-  r7_missing: "이 예약의 입금 상태를 바꿀 권한이 없어요.",
+  r7_missing: "예약을 찾을 수 없거나 입금 상태를 변경할 수 없어요.",
   r7_key: "이미 다른 내용으로 처리된 작업이에요. 상태를 다시 확인해 주세요.",
   r7_stale: "그사이 예약이나 입금 상태가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.",
   r7_state: "현재 상태에서는 이 처리를 기록할 수 없어요.",
