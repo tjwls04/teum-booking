@@ -724,6 +724,15 @@
   background: var(--color-light);
 }
 
+/* 공통 안내 복사는 예약 링크 복사와 같은 폭·간격으로 둔다. 직접 복사 전문은 패널 폭을 쓴다. */
+.linkGuide {
+  margin-top: 12px;
+}
+
+.linkGuide > * {
+  justify-items: start;
+}
+
 .panelText {
   margin-top: 8px;
   color: var(--color-muted);

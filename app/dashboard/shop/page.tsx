@@ -24,7 +24,7 @@ export default async function ShopPage({ searchParams }: PageProps<"/dashboard/s
           {!setup ? <ReadError /> : setupProgress(setup).ready ? (
             <BookingLink key={shop.slug} path={`/book/${shop.slug}`} />
           ) : <p className={styles.panelText}>영업시간과 공개 시술을 설정하면 예약 링크를 복사할 수 있어요.</p>}
-          {origin && <LookupGuide shop={shop.name} slug={shop.slug} origin={origin} />}
+          {origin && <div className={styles.linkGuide}><LookupGuide shop={shop.name} slug={shop.slug} origin={origin} /></div>}
           <p className={styles.panelText}>로그인 이메일 · {user.email}</p>
         </section>
       </div>
