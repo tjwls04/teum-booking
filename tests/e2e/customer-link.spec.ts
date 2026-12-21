@@ -57,3 +57,16 @@ test("E2E-43 · 60일을 주 단위로 살펴본 뒤에도 선택일의 시간�
   expect(statuses.length).toBeLessThan(45);
   console.log("E2E-43 조회 응답 수", statuses.length);
 });
+
+
+test("E2E-54 · 운영 기본값에서 찾기 URL과 샵·고객 안내 차단", async ({open,tenantA})=>{
+  const customer=await open();
+  await customer.goto(`/book/${tenantA.slug}`);
+  await expect(customer.getByRole("heading",{name:tenantA.shopName})).toBeVisible();
+  await expect(customer.getByRole("link",{name:/내 예약 찾기/})).toHaveCount(0);
+  expect((await customer.goto(`/book/${tenantA.slug}/find`))?.status()).toBe(404);
+  const owner=await open(tenantA.cookies);
+  await owner.goto("/dashboard/shop");
+  await expect(owner.getByRole("heading",{name:"샵 정보",exact:true})).toBeVisible();
+  await expect(owner.getByRole("button",{name:"예약 확인 안내 복사"})).toHaveCount(0);
+});

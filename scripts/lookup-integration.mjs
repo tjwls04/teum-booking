@@ -360,7 +360,7 @@ try {
   console.log("로그·번들 표식 검사 통과");
 } catch (e) {
   failed = true;
-  const at = e.stack?.match(/lookup-(?:browser|integration)(?:\.test)?\.mjs:\d+:\d+/g);
+  const at = e.stack?.match(/lookup-(?:browser|integration|ui)(?:\.test)?\.mjs:\d+:\d+/g);
   console.error("통합 실패", at?.slice(0, 3), e.code?.match(/^[A-Z_]+$/)?.[0] ?? "");
 } finally {
   await stop();

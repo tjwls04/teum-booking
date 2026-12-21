@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LookupGuide } from "../lookup-guide";
+import type {CustomerAction} from "../../lib/booking-lookup/types";
 import { bookingRequest } from "../../lib/booking/client";
 import { type Confirmation, seoulDateTime, validToken, won } from "../../lib/booking/types";
 import styles from "../book/booking.module.css";
@@ -14,17 +16,35 @@ const statusLabels = {
   expired: "예약 만료",
 };
 
-export function ConfirmationView() {
+export function ConfirmationView({origin,session}:{origin?:string|null;session?:{
+  id:string; load:(op:CustomerAction)=>Promise<Confirmation|undefined>; back:()=>void; logout:()=>void;
+}}) {
   const [booking, setBooking] = useState<Confirmation>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(true);
   const [copied, setCopied] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const title=useRef<HTMLHeadingElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
   const displayedToken = useRef<string | null>(null);
   const inFlight = useRef<{ token: string } | null>(null);
 
   const load = useCallback(async (operation: "confirm" | "report" | "cancel" = "confirm") => {
+    if(session){
+      if(inFlight.current) return;
+      const request={token:session.id};
+      inFlight.current=request;
+      setBusy(true);
+      setConfirmingCancel(false);
+      setMessage("");
+      const detail=await session.load(operation);
+      if(inFlight.current!==request) return;
+      inFlight.current=null;
+      setBooking(detail);
+      if(!detail) setMessage("처리 결과를 확인하지 못했어요. 예약 상태를 다시 확인해 주세요.");
+      setBusy(false);
+      return;
+    }
     const token = window.location.hash.slice(1);
     if (operation !== "confirm" && displayedToken.current !== token) return;
     if (!validToken(token)) {
@@ -54,10 +74,11 @@ export function ConfirmationView() {
     }
     inFlight.current = null;
     setBusy(false);
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     void load();
+    if(session) {title.current?.focus();return ()=>{inFlight.current=null;};}
     function onLinkChange() {
       inFlight.current = null;
       displayedToken.current = null;
@@ -68,7 +89,7 @@ export function ConfirmationView() {
     }
     window.addEventListener("hashchange", onLinkChange);
     return () => window.removeEventListener("hashchange", onLinkChange);
-  }, [load]);
+  }, [load,session]);
 
   useEffect(() => {
     if (!booking) return;
@@ -109,8 +130,10 @@ export function ConfirmationView() {
   return (
     <main className={`booking-shell ${styles.main} ${styles.confirmation}`}>
       <div className={styles.content} aria-busy={busy}>
+        {session && <div className={styles.row}><button type="button" className="text-link" onClick={session.back}>← 예약 목록</button>
+          <button type="button" className="text-link" onClick={session.logout}>조회 종료</button></div>}
         <header className={styles.header}>
-          <h1 aria-live="polite" className="section-title state" data-state={booking?.status}>{currentLabel}</h1>
+          <h1 ref={title} tabIndex={-1} aria-live="polite" className="section-title state" data-state={booking?.status}>{currentLabel}</h1>
         </header>
         {booking && (
           <>
@@ -173,7 +196,7 @@ export function ConfirmationView() {
                   ? "직접 취소 기한이 지났어요." : "종료된 예약은 직접 취소할 수 없어요."} 샵에 문의해 주세요.
               </p>
             )}
-            <p className="text-sm text-muted">{booking.cancelBefore ? "이 링크로 예약을 조회하고 기한 내에 취소할 수 있어요." : "이 링크로 예약 내용을 확인할 수 있어요."} 예약 확인 링크는 본인만 보관해 주세요.</p>
+            {!session && <><p className="text-sm text-muted">{booking.cancelBefore ? "이 링크로 예약을 조회하고 기한 내에 취소할 수 있어요." : "이 링크로 예약 내용을 확인할 수 있어요."} 예약 확인 링크는 본인만 보관해 주세요.</p>
             <button type="button" className="text-link" onClick={async () => {
               try {
                 await navigator.clipboard.writeText(window.location.href);
@@ -181,7 +204,8 @@ export function ConfirmationView() {
               } catch {
                 setMessage("주소창에서 이 페이지의 링크를 직접 복사해 주세요.");
               }
-            }}>{copied ? "예약 확인 링크를 복사했어요" : "예약 확인 링크 복사"}</button>
+            }}>{copied ? "예약 확인 링크를 복사했어요" : "예약 확인 링크 복사"}</button></>}
+            {origin && booking.shopSlug && <LookupGuide origin={origin} shop={booking.shopName} slug={booking.shopSlug} />}
           </>
         )}
         {busy && !booking && <p role="status">예약 정보를 확인하는 중이에요.</p>}

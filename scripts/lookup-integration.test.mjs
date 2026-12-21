@@ -1,3 +1,4 @@
+import { lookupUI } from "./lookup-ui.mjs";
 import { sessions } from "./lookup-browser.mjs";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -122,6 +123,7 @@ export async function suite({
     markers.push(record.code);
     return record.code;
   };
+  await lookupUI({origin,access,customer,reset,check,sent,query});
   await reset();
   // A locked flow, a new flow on its blocked number, a key conflict and a stale server version.
   const originalFlow = await prepare();

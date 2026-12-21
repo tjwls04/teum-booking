@@ -35,6 +35,7 @@ test("E2E-13 · 모바일 화면의 예약 → 입금 알리기 → 샵 입금 �
   const submit = submitButton(page, tenantA.paid);
   await expectTappable(submit);
   await submit.tap();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).tap();
 
   // 예약금이 있는 예약은 대기 상태이며 입금 안내가 한 화면 폭 안에 보인다.
   await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
@@ -89,6 +90,7 @@ test("E2E-18 WEB-07 · 입금 알림 후 취소 응답 유실과 링크 재확�
   await pickSlot(page, { service: tenantA.paid, day: tenantA.claimDay(), time: "14:00" });
   await fillCustomer(page, customer);
   await submitButton(page, tenantA.paid).tap();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).tap();
   await page.getByRole("button", { name: "입금 알리기" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "샵에서 입금 확인 중" })).toBeVisible();
   const booking = await bookingOf(tenantA, customer.name);
@@ -198,6 +200,7 @@ test("E2E-31 · 모바일 예약 화면의 계좌 변경 재동의 안내와 체
   try {
     const submit = submitButton(page, tenantA.paid);
     await submit.tap();
+    await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).tap();
     const alert = page.getByRole("alert").filter({ hasText: "시술 또는 예약 조건이 변경됐어요." });
     await expect(alert).toBeVisible();
     await expect(alert).toBeInViewport({ ratio: 1 });

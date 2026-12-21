@@ -1,3 +1,4 @@
+import { lookupOrigin } from "../../lib/booking-lookup/page";
 import { CustomerHeader } from "../site-header";
 import type { Metadata } from "next";
 import { ConfirmationView } from "./view";
@@ -8,11 +9,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function ConfirmationPage() {
+export default async function ConfirmationPage() {
   return (
     <>
       <CustomerHeader title="예약 확인" />
-      <ConfirmationView />
+      <ConfirmationView origin={await lookupOrigin()} />
     </>
   );
 }

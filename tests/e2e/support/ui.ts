@@ -66,6 +66,7 @@ export async function bookAsCustomer(
   await pickSlot(page, options);
   await fillCustomer(page, customer);
   await submitButton(page, options.service).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   return { customer, confirmationUrl: page.url(), token: confirmationToken(page) };
 }

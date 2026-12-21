@@ -17,7 +17,10 @@ function newToken() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export function BookingForm({ slug }: { slug: string }) {
+export function BookingForm({ slug, lookup }: { slug: string; lookup:boolean }) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const opener=useRef<HTMLButtonElement>(null);
+  const selectionKey=`teum-visit:${slug}`;
   const storageKey = `teum-r5-pending:${slug}`;
   const [catalog, setCatalog] = useState<Catalog>();
   const [catalogError, setCatalogError] = useState("");
@@ -61,6 +64,18 @@ export function BookingForm({ slug }: { slug: string }) {
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(storageKey);
+      if (!raw && lookup) {
+        const saved=sessionStorage.getItem(selectionKey);
+        sessionStorage.removeItem(selectionKey);
+        if(saved){
+          try{
+            const choice=JSON.parse(saved);
+            if(typeof choice?.service==="string" && typeof choice.day==="string" && typeof choice.start==="string"){
+              setService(choice.service);setDay(choice.day);setStart(choice.start);
+            }
+          }catch{}
+        }
+      }
       if (raw) {
         const stored: Envelope = JSON.parse(raw);
         if (!validToken(stored?.token) || stored.booking?.slug !== slug || typeof stored.booking.key !== "string") {
@@ -81,7 +96,7 @@ export function BookingForm({ slug }: { slug: string }) {
     } catch {
       setMessage("이 브라우저에서 예약 복구 정보를 저장할 수 없어요.");
     }
-  }, [slug, storageKey]);
+  }, [slug, storageKey,lookup,selectionKey]);
 
   useEffect(() => {
     let current = true;
@@ -124,6 +139,19 @@ export function BookingForm({ slug }: { slug: string }) {
     });
     return () => { current = false; };
   }, [slug, serviceId, day, revision, policy, slotKey]);
+
+  useEffect(()=>{
+    function restore(e:PageTransitionEvent){
+      if(e.persisted && !pending){
+        dialog.current?.close();
+        setTimes(undefined);
+        refreshCatalog({slug});
+        refreshSlots(v=>v+1);
+      }
+    }
+    window.addEventListener("pageshow",restore);
+    return ()=>window.removeEventListener("pageshow",restore);
+  },[slug,pending]);
 
   async function transmit(envelope: Envelope) {
     if (submitting.current) return;
@@ -170,6 +198,16 @@ export function BookingForm({ slug }: { slug: string }) {
       event.currentTarget.querySelector<HTMLInputElement>(`input[name="${field}"]`)?.focus();
       return;
     }
+    if(!dialog.current || dialog.current.open) return;
+    setCustomerName(name);setCustomerPhone(String(form.get("phone")??""));
+    dialog.current.showModal();
+    dialog.current.querySelector("h2")?.focus();
+  }
+
+  async function confirmContact(){
+    if(!dialog.current?.open || !service || !policy || pending || submitting.current || !consented || !selected || catalogError) return;
+    dialog.current.close();
+    const name=customerName.trim(), phone=customerPhone.replace(/[ -]/g,"");
     try {
       const envelope = {
         token: newToken(),
@@ -193,6 +231,13 @@ export function BookingForm({ slug }: { slug: string }) {
     else if (validTimes?.error) retryTimes.current?.focus();
   }, [catalogError, validTimes]);
   const selected = !!validTimes?.value.includes(start);
+  useEffect(()=>{
+    if (!pending && start && validTimes && !validTimes.error && !selected) {
+      dialog.current?.close();
+      setStart("");
+      setMessage("선택한 시간에 예약할 수 없어요. 다른 시간을 선택해 주세요.");
+    }
+  },[pending,start,validTimes,selected]);
   const visit = day ? dateLabel(day) : "";
   const error = invalid === "phone"
     ? "휴대전화 번호를 확인해 주세요. 010 등으로 시작하는 10~11자리 숫자를 입력해 주세요."
@@ -238,6 +283,10 @@ export function BookingForm({ slug }: { slug: string }) {
             </ol>
           )}
         </header>
+        {lookup && catalog && !review && !pending && <p className={styles.findLink}>이미 예약하셨나요?{" "}
+          <a className="text-link" href={`/book/${slug}/find`} onClick={()=>{
+            try{sessionStorage.setItem(selectionKey,JSON.stringify({service:serviceId,day,start}));}catch{}
+          }}>내 예약 찾기 →</a></p>}
         {pending ? (
           <section className={styles.section} aria-busy={busy}>
             <h2 className="font-bold text-pine">이전 예약 요청 확인</h2>
@@ -398,7 +447,7 @@ export function BookingForm({ slug }: { slug: string }) {
                         <span>예약 조건을 확인했으며, 예약 처리 및 문의 대응을 위한 이름·휴대전화 번호 수집과 이용에 동의합니다. (필수)</span>
                       </label>
                       <div className={styles.submit}>
-                        <button className="auth-button" type="submit" disabled={!localReady || !selected || !!catalogError}>
+                        <button ref={opener} className="auth-button" type="submit" disabled={!localReady || !selected || !!catalogError}>
                           {service.deposit > 0 ? "예약 신청하기" : "예약하기"}
                         </button>
                       </div>
@@ -420,6 +469,26 @@ export function BookingForm({ slug }: { slug: string }) {
           </>
         )}
       </div>
+      <dialog ref={dialog} className={styles.contact} aria-labelledby="contact-title" aria-describedby="contact-hint"
+        onCancel={()=>opener.current?.focus()} onClose={e=>{
+          if(!submitting.current) {
+            if(e.currentTarget.returnValue==="edit") document.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+            else opener.current?.focus();
+          }
+          e.currentTarget.returnValue="";
+        }}>
+        <div className={styles.row}><h2 id="contact-title" tabIndex={-1}>예약자 정보가 맞나요?</h2>
+          <button type="button" aria-label="닫기" onClick={()=>dialog.current?.close()}>×</button></div>
+        <dl className={styles.details}>
+          <div><dt>이름</dt><dd>{customerName.trim()}</dd></div>
+          <div><dt>휴대전화 번호</dt><dd>{customerPhone.replace(/[ -]/g,"").replace(/^(\d{3})(\d{3,4})(\d{4})$/,"$1-$2-$3")}</dd></div>
+        </dl>
+        <p id="contact-hint">{lookup?"예약할 때 입력한 이름과 휴대전화 번호로 나중에 예약을 찾을 수 있어요. 입력한 정보가 정확한지 확인해 주세요.":"예약 안내를 위해 이름과 휴대전화 번호가 정확한지 확인해 주세요."}</p>
+        <div className={styles.contactButtons}>
+          <button type="button" className="status-link" onClick={()=>dialog.current?.close("edit")}>수정하기</button>
+          <button type="button" className="auth-button" onClick={confirmContact}>{service?.deposit?"예약 신청하기":"예약하기"}</button>
+        </div>
+      </dialog>
     </main>
   );
 }

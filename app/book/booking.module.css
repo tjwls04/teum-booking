@@ -487,3 +487,20 @@
 .confirmation .content {
   gap: 18px;
 }
+
+.findLink { margin-top: -12px; color: var(--color-muted); font-size: 15px; }
+.findLink a { display:inline-flex; align-items:center; min-height:var(--tap); margin-left:4px; }
+.contact {
+  margin:auto; padding: clamp(16px,5vw,28px);
+  width:min(440px,92vw); max-height:90dvh; overflow:auto;
+  border:0; border-radius:16px; color:var(--color-pine); background:var(--color-paper);
+  overflow-wrap:anywhere;
+}
+.contact::backdrop { background:rgb(12 33 27 / 46%); }
+.contact[open] { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; }
+.contact h2 { font-size:clamp(17px,4vw,21px); font-weight:600; outline:none; }
+.contact .row { flex-wrap:nowrap; gap:4px; }
+.contact .row button { min-width:var(--tap); min-height:var(--tap); font-size:24px; }
+.contact p { font-size:15px; color:var(--color-muted); line-height:1.6; }
+.contactButtons { display:flex; flex-wrap:wrap; gap:8px; }
+.contact .contactButtons button { flex:1 1 auto; padding-inline:10px; min-height:var(--tap); }

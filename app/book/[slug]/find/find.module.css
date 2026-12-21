@@ -1,0 +1,84 @@
+.main {
+  max-width: 560px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  padding-block: clamp(28px, 6vh, 64px) calc(60px + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+:where(.main) header p,
+.top p {
+  color: var(--color-accent);
+  font-weight: 560;
+}
+.main h1 {
+  margin-top: 6px;
+  line-height: 1.25;
+}
+.main h2 {
+  font-size: 18px;
+  font-weight: 620;
+  border-bottom: 1px solid var(--color-field);
+  padding-bottom: 12px;
+  margin-bottom: 6px;
+}
+.main h2 span {
+  color: var(--color-accent);
+  margin-left: 4px;
+}
+.main a,
+.main button {
+  min-height: var(--tap);
+}
+.form,
+.form label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.form {
+  gap: 18px;
+}
+.form p {
+  line-height: 1.65;
+}
+.form input:read-only {
+  background: var(--color-paper);
+}
+.form button:disabled {
+  color: var(--color-muted);
+}
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  width: 100%;
+  padding-block: 18px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-rule);
+}
+.item > * {
+  grid-column: 1;
+}
+.item strong {
+  font-size: 18px;
+  font-weight: 620;
+}
+.item small {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  color: var(--color-accent);
+  font-weight: 560;
+}
+@media (max-width: 370px) {
+  .item small {
+    grid-area: auto / 1;
+  }
+}

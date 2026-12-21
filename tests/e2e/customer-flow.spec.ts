@@ -93,6 +93,7 @@ test("E2E-39 · 모바일 고객 예약 · 하단 요약과 오류, 응답 유�
   await phone.fill("010-0000-0000");
   await expect(alert).toHaveCount(0);
   await submit.click();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(alert).toContainText("예약 결과를 아직 확인하지 못했어요.");
   await page.reload();
   await page.route("**/api/booking/catalog", (route) => route.fulfill({ json: { ...catalog, depositAccountRevision: "changed" } }));
@@ -154,6 +155,7 @@ test("E2E-41 · 시간 재조회와 충돌 · 예약 불가와 조회 오류 구
     status: 409, json: { code: "r5_time", message: "선택한 시간은 예약할 수 없어요." },
   }));
   await button(page, "예약 신청하기").click();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("선택한 시간");
   await expect(button(page, "예약 신청하기")).toBeDisabled();
   await expect(button(page, "11:45")).toBeVisible();
@@ -218,6 +220,7 @@ test("E2E-47 · 시간 충돌 후 조건 재조회가 연속 실패해도 키보
     return route.abort();
   });
   await button(page, "예약 신청하기").click();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(page.getByText("선택한 시간은 예약할 수 없어요.")).toBeFocused();
   const retry = button(page, "예약 조건 다시 불러오기");
   await retry.focus();
@@ -278,4 +281,34 @@ test("E2E-49 · 시간 재시도 실패 뒤 늦게 도착한 새 조건으로 �
   await expect(button(page, "13:00")).toBeVisible();
   await expect(retry).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "방문 시간" })).toBeFocused();
+});
+
+test("E2E-53 · 예약자 정보 확인 전 생성 금지와 수정·Esc 초점 복귀",async({page})=>{
+  await openForm(page);
+  let attempts=0;
+  await page.route("**/api/booking/create",route=>{attempts++;return route.abort();});
+  await button(page,"12:00").click();
+  await button(page,"예약자 정보 입력").click();
+  const name=page.getByLabel("이름",{exact:true});
+  await name.fill("고객");
+  await page.getByLabel("휴대전화 번호",{exact:true}).fill("01000000000");
+  await page.getByRole("checkbox").check();
+  const open=button(page,"예약 신청하기");
+  await open.press("Enter");
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toContainText("010-0000-0000");
+  await expect(dialog).toContainText("예약 안내를 위해");
+  await expect(dialog.getByRole("heading")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  await open.click();
+  await button(page,"수정하기").click();
+  await expect(name).toBeFocused();
+  await expect(page.getByRole("checkbox")).toBeChecked();
+  expect(attempts).toBe(0);
+  expect(await page.evaluate(()=>sessionStorage.getItem("teum-r5-pending:ui-test"))).toBeNull();
+  await open.click();
+  await dialog.getByRole("button",{name:"예약 신청하기"}).evaluate((b:HTMLButtonElement)=>{b.click();b.click();});
+  await expect(page.getByText(/예약 결과를 아직 확인/)).toBeVisible();
+  expect(attempts).toBe(1);
 });

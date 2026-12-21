@@ -88,6 +88,11 @@ export function network(value: string | null) {
 // Only the local runner signs the one trusted IP header. Never consult forwarded IP chains.
 export function ingress(request: Request, c: Config) {
   const h = request.headers;
+  if(h.get("origin")!==c.origin || h.get("sec-fetch-site")!=="same-origin" || new URL(request.url).search) return null;
+  return signedIngress(h,c);
+}
+
+export function signedIngress(h:Pick<Headers,"get">,c:Config) {
   const ip = h.get("x-lookup-ip");
   const net = network(ip);
   const [stamp, signature, ...extra] = (h.get("x-lookup-run") ?? "").split(".");
@@ -98,9 +103,6 @@ export function ingress(request: Request, c: Config) {
     !/^\d{13}$/.test(stamp) ||
     Math.abs(Date.now() - Number(stamp)) > 10000 ||
     h.get("host") !== new URL(c.origin).host ||
-    h.get("origin") !== c.origin ||
-    h.get("sec-fetch-site") !== "same-origin" ||
-    new URL(request.url).search ||
     !equalHex(mac(c.runner, "ingress", 1, c.project, c.origin, c.apiPort, ip, stamp), signature)
   )
     return null;

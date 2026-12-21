@@ -56,6 +56,7 @@ test("E2E-05 · 고객 예약과 예약 완료 확인 (WEB-01·SEC-02 일부)", 
   // 올바른 입력은 예약 확인 화면으로 이동한다.
   await page.getByRole("checkbox", { name: /예약 조건을 확인했으며/ }).check();
   await submitButton(page, tenantA.free).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   const token = confirmationToken(page);
   await expect(page.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
@@ -332,6 +333,7 @@ test("E2E-09 · 취소 후 해당 시간 재예약 (DATA-03 일부)", async ({ o
   await second.getByRole("button", { name: "예약자 정보 입력" }).click();
   await fillCustomer(second, replacement);
   await submitButton(second, tenantA.free).click();
+  await second.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(second).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   await expect(second.getByRole("heading", { level: 1, name: "예약 확정" })).toBeVisible();
 
@@ -367,6 +369,7 @@ test("E2E-10 · 중복 예약 거절 (WEB-06 일부)", async ({ open, tenantA })
 
   // 늦은 고객은 거절되고 입력은 유지되며, 새 예약은 만들어지지 않는다.
   await submitButton(lateBrowser, tenantA.free).click();
+  await lateBrowser.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(alertWith(lateBrowser, "선택한 시간은 예약할 수 없어요.")).toBeVisible();
   await expect(lateBrowser).toHaveURL(new RegExp(`/book/${tenantA.slug}$`));
   await expect(lateBrowser.getByLabel("이름", { exact: true })).toHaveValue(late.name);
@@ -382,6 +385,7 @@ test("E2E-10 · 중복 예약 거절 (WEB-06 일부)", async ({ open, tenantA })
   await expect(lateBrowser.getByRole("checkbox", { name: /예약 조건을 확인했으며/ })).toBeChecked();
   await expect(lateBrowser.getByLabel("이름", { exact: true })).toHaveValue(late.name);
   await submitButton(lateBrowser, tenantA.free).click();
+  await lateBrowser.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(lateBrowser).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   const lateBooking = await bookingOf(tenantA, late.name);
   expect(await slotsOf(winnerBooking.id)).toEqual(slotRun(day, "10:00", 3));
@@ -407,6 +411,7 @@ test("E2E-25 · 동의한 예약 조건이 바뀌면 입력은 유지하고 동�
   try {
     await setCancellationPolicy(tenantA, "E2E 변경된 취소 안내: 하루 전까지만 취소할 수 있어요.");
     await submitButton(page, tenantA.free).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
     await expect(alertWith(page, "시술 또는 예약 조건이 변경됐어요.")).toBeVisible();
     await expect(page.getByText("E2E 변경된 취소 안내")).toBeVisible();
     await expect(page.getByText("예약 조건이 바뀌었어요.")).toBeVisible();
@@ -423,6 +428,7 @@ test("E2E-25 · 동의한 예약 조건이 바뀌면 입력은 유지하고 동�
     await consentBox(page).check();
     await expect(page.getByText("예약 조건이 바뀌었어요.")).toHaveCount(0);
     await submitButton(page, tenantA.free).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
     await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
   } finally {
     await setCancellationPolicy(tenantA);
@@ -446,6 +452,7 @@ for (const reload of [false, true]) {
     await pickSlot(page, { service: tenantA.paid, day, time: "10:00" });
     await fillCustomer(page, late);
     await submitButton(page, tenantA.paid).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
     await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
 
     const winnerBrowser = await open();
@@ -466,6 +473,7 @@ for (const reload of [false, true]) {
 
     await page.getByRole("button", { name: "11:00", exact: true }).click();
     await submitButton(page, tenantA.paid).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
     await expect(page).toHaveURL(/\/booking-confirmation#[0-9a-f]{64}$/);
     expect(await slotsOf((await bookingOf(tenantA, late.name)).id)).toEqual(slotRun(day, "11:00", 3));
   });
@@ -519,6 +527,7 @@ test("E2E-11 · 응답 유실 뒤 같은 요청으로 예약 복구 (NET-01)", a
 
   // 서버에는 저장됐지만 응답이 끊겼다. 성공으로 표시하지 않고 같은 요청의 재확인을 요구한다.
   await submitButton(page, tenantA.free).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "이전 예약 요청 확인" })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/book/${tenantA.slug}$`));
@@ -574,6 +583,7 @@ test("E2E-12 · 저장 전 단절 뒤 같은 요청으로 한 번만 예약 (NET
   await pickSlot(page, { service: tenantA.free, day, time: "10:00" });
   await fillCustomer(page, customer);
   await submitButton(page, tenantA.free).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
   expect((await bookingsOf(tenantA.shopId)).filter((row) => row.customer_name === customer.name)).toHaveLength(0);
 
@@ -609,6 +619,7 @@ test("E2E-15 · 규격 외 HTTP 200 뒤 같은 요청으로 예약 복구 (NET-0
   await pickSlot(page, { service: tenantA.free, day, time: "10:00" });
   await fillCustomer(page, customer);
   await submitButton(page, tenantA.free).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^예약( 신청)?하기$/ }).click();
   await expect(alertWith(page, "예약 결과를 아직 확인하지 못했어요.")).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(`/book/${tenantA.slug}`);
   const stored = await bookingOf(tenantA, customer.name);

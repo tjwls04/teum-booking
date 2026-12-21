@@ -1,3 +1,4 @@
+import { lookupOrigin } from "../../../lib/booking-lookup/page";
 import { CustomerHeader } from "../../site-header";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -16,7 +17,7 @@ export default async function BookingPage({ params }: PageProps<"/book/[slug]">)
   return (
     <>
       <CustomerHeader title="고객 예약" />
-      <BookingForm key={slug} slug={slug} />
+      <BookingForm key={slug} slug={slug} lookup={!!(await lookupOrigin())} />
     </>
   );
 }

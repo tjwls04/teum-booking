@@ -95,6 +95,9 @@ create temp table doomed_shops on commit drop as
   select s.id from public.shops s where s.slug like '${slugPattern}' and s.owner_user_id in (select id from doomed_users);
 create temp table doomed_bookings on commit drop as
   select b.id from public.bookings b where b.shop_id in (select id from doomed_shops);
+-- FK targets belong to this run only. Preserve shared limits, budgets and attempt history.
+delete from lookup_private.sessions where shop_id in (select id from doomed_shops);
+delete from lookup_private.flows where shop_id in (select id from doomed_shops);
 delete from r8_private.deliveries where shop_id in (select id from doomed_shops);
 delete from r8_private.jobs where shop_id in (select id from doomed_shops);
 delete from r8_private.inbox where shop_id in (select id from doomed_shops);
