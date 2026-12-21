@@ -76,7 +76,50 @@ export async function lookupUI({ origin, access, customer, reset, check, sent, q
       await by("14:00").click();
       await enter();
       await p.getByRole("link", { name: /예약 페이지로 돌아가기/ }).click();
-      await p.locator('button[aria-pressed="true"]').filter({ hasText: "14:00" }).waitFor();
+      const restored = p.locator('button[aria-pressed="true"]').filter({ hasText: "14:00" });
+      await restored.waitFor();
+      // FIND-51: a time taken while away is released with guidance; a failed recheck blocks the next step until
+      // retried. Only the browser's view of the slot response changes here; nothing is written to the DB.
+      const next = by("예약자 정보 입력");
+      const target = Date.parse(`${day}T14:00:00+09:00`);
+      const onceForDay = (handle) => {
+        let used = false;
+        return (route) => {
+          if (used || route.request().postDataJSON()?.day !== day) return route.continue();
+          used = true;
+          return handle(route);
+        };
+      };
+      await enter();
+      await p.route(
+        "**/api/booking/slots",
+        onceForDay(async (route) => {
+          const response = await route.fetch();
+          const times = await response.json();
+          check(Array.isArray(times) && times.some((t) => Date.parse(t) === target));
+          await route.fulfill({ response, json: times.filter((t) => Date.parse(t) !== target) });
+        }),
+      );
+      await p.getByRole("link", { name: /예약 페이지로 돌아가기/ }).click();
+      await p.getByText("선택한 시간에 예약할 수 없어요. 다른 시간을 선택해 주세요.").waitFor();
+      check(!(await restored.count()) && (await next.isDisabled()));
+      await p.unroute("**/api/booking/slots");
+      await p.reload();
+      await p.locator(`button[data-date="${day}"]`).click();
+      await by("14:00").click();
+      await enter();
+      await p.route(
+        "**/api/booking/slots",
+        onceForDay((route) => route.abort()),
+      );
+      await p.getByRole("link", { name: /예약 페이지로 돌아가기/ }).click();
+      await by("예약 조건 다시 불러오기").waitFor();
+      check((await next.isDisabled()) && !(await restored.count()));
+      await p.unroute("**/api/booking/slots");
+      await by("예약 조건 다시 불러오기").click();
+      await by("14:00").click();
+      await restored.waitFor();
+      check(!(await next.isDisabled()));
       await by("예약자 정보 입력").click();
       await fill();
       await p.getByRole("checkbox").check();
